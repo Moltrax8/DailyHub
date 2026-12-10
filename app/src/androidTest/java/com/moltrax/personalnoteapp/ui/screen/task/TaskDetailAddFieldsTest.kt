@@ -85,8 +85,9 @@ class TaskDetailAddFieldsTest {
         compose.onNodeWithText(label).performTextReplacement("  $name  ")
         compose.onNodeWithContentDescription(add).performClick()
         compose.waitUntil(5_000) { vm.state.value.categories == setOf(name) }
-        compose.waitUntil(5_000) { compose.onAllNodesWithText(name).fetchSemanticsNodes().size == 1 }
-        compose.onNodeWithText(name).assertIsSelected()
+        val chosen = hasText(name) and isSelected()
+        compose.waitUntil(5_000) { compose.onAllNodes(chosen).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(chosen).performScrollTo().assertIsSelected()
         compose.onNodeWithText(label).assertDoesNotExist()
         compose.onNodeWithText(add).performScrollTo().performClick()
         compose.onNodeWithText(label).assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
@@ -110,5 +111,13 @@ class TaskDetailAddFieldsTest {
             assertEquals(2, vm.state.value.subtasks.map { it.id }.toSet().size)
             assertTrue(vm.state.value.categories.isEmpty())
         }
+    }
+
+    @Test fun cancelingTimePickerDoesNotSaveTheProvisionalDay() {
+        compose.onNodeWithText(local.getString(R.string.task_deadline)).performScrollTo().performClick()
+        compose.onNodeWithText(local.getString(R.string.action_ok)).performClick()
+        compose.runOnIdle { assertNull(vm.state.value.dueDate) }
+        compose.onNodeWithText(local.getString(R.string.action_dismiss)).performClick()
+        compose.runOnIdle { assertNull(vm.state.value.dueDate) }
     }
 }

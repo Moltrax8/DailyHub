@@ -24,7 +24,13 @@
     <string name="empty_active">No pending tasks</string>
     <string name="categories_all">All categories</string>
     <string name="undo">Undo</string>
-    <string name="task_completed">Task updated</string>
+    <string name="task_completed">Task completed</string>
+    <string name="task_reopened">Task reopened</string>
+    <string name="focus_session_complete">Focus session complete</string>
+    <string name="action_saving">Saving</string>
+    <string name="note_title_field">Note title</string>
+    <string name="task_no_results">No matching tasks</string>
+    <string name="action_clear_filters">Clear filters</string>
     <string name="subtasks_incomplete_title">Subtasks not completed</string>
     <string name="subtasks_incomplete_msg">This task still has %1$d open subtasks. Complete the task anyway?</string>
     <string name="complete_anyway">Complete anyway</string>
@@ -106,6 +112,11 @@
     <string name="notif_time_minutes">%1$d minutes</string>
     <string name="notif_time_one_hour">1 hour</string>
     <string name="notif_time_hours">%1$d hours</string>
+    <string name="notif_time_hours_minutes">%1$d hr %2$d min</string>
+    <string name="notif_body_now">%1$s is due now.</string>
+    <string name="notif_body_overdue">%1$s is overdue.</string>
+    <string name="task_reminder_no_upcoming">No upcoming reminder</string>
+    <string name="task_reminder_at_deadline">At the deadline</string>
     <string name="widget_config_title">Configure widget</string>
     <string name="widget_no_pending">No tasks available.</string>
     <string name="widget_filter_title">Title (optional)</string>
@@ -158,7 +169,7 @@
     <string name="tasks_group_today">Today</string>
     <string name="tasks_group_upcoming">Upcoming</string>
     <string name="tasks_group_no_date">No date</string>
-    <string name="tasks_empty_desc">Add a task or adjust your filters to get started.</string>
+    <string name="tasks_empty_desc">Add something you want to get done.</string>
     <string name="tasks_empty_done_desc">Tasks you complete will show up here.</string>
     <string name="task_reminder_title">Reminder</string>
     <string name="task_reminder_default_off">Off</string>

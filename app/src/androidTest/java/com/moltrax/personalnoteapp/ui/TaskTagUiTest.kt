@@ -43,11 +43,12 @@ class TaskTagUiTest {
         compose.onNodeWithText("What needs to be done?").performTextInput(title)
 
         // New tag via the category field + add button.
+        compose.onNodeWithText("Add category").performScrollTo().performClick()
         compose.onNodeWithText("New category").performScrollTo()
         compose.onNodeWithText("New category").performTextInput(tag)
         compose.onNodeWithContentDescription("Add category").performClick()
         // The tag chip is now selected on the task.
-        compose.onNodeWithText(tag).assertIsDisplayed()
+        compose.onNodeWithText(tag).performScrollTo().assertIsDisplayed()
 
         compose.onNodeWithText("Save").performClick()
 

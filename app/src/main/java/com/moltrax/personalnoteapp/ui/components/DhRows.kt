@@ -1,5 +1,7 @@
 package com.moltrax.personalnoteapp.ui.components
 
+import com.moltrax.personalnoteapp.ui.theme.LocalDhSpacing
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -68,7 +70,7 @@ fun DhCard(
     val shape = MaterialTheme.shapes.medium
     val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    val inner: @Composable () -> Unit = { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() } }
+    val inner: @Composable () -> Unit = { Column(Modifier.fillMaxWidth().padding(LocalDhSpacing.current.md), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() } }
     if (onClick != null) {
         Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, colors = colors, border = border) { inner() }
     } else {
@@ -100,7 +102,7 @@ fun DhSettingsRow(
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
             )

@@ -1,5 +1,10 @@
 package com.moltrax.personalnoteapp.ui.screen.notes
 
+import com.moltrax.personalnoteapp.ui.components.DhCreateAction
+import com.moltrax.personalnoteapp.ui.components.DhLoadingState
+import com.moltrax.personalnoteapp.ui.theme.dhRowEntrance
+import androidx.compose.foundation.lazy.itemsIndexed
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,12 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -50,9 +52,7 @@ fun NotesScreen(
     Scaffold(
         topBar = { DhTopBar(title = stringResource(R.string.notes_title)) },
         floatingActionButton = {
-            FloatingActionButton(onClick = { nav.navigate(NoteDetail("new")) }) {
-                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.note_new))
-            }
+            DhCreateAction(stringResource(R.string.note_new), onClick = { nav.navigate(NoteDetail("new")) })
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -63,14 +63,18 @@ fun NotesScreen(
                 placeholder = stringResource(R.string.notes_search_hint),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
-            if (state.loaded && state.notes.isEmpty()) {
+            if (!state.loaded) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    DhLoadingState(message = stringResource(R.string.loading))
+                }
+            } else if (state.notes.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     DhEmptyState(
                         icon = Icons.Default.Description,
                         title = stringResource(if (state.query.isBlank()) R.string.notes_empty_title else R.string.notes_no_results),
-                        description = stringResource(R.string.notes_empty_desc),
-                        actionLabel = stringResource(R.string.note_new),
-                        onAction = { nav.navigate(NoteDetail("new")) },
+                        description = if (state.query.isBlank()) stringResource(R.string.notes_empty_desc) else "",
+                        actionLabel = if (state.query.isNotBlank()) stringResource(R.string.common_clear) else null,
+                        onAction = { vm.setQuery("") },
                     )
                 }
             } else {
@@ -79,8 +83,8 @@ fun NotesScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(state.notes, key = { it.id }) { note ->
-                        NoteCard(note = note, onClick = { nav.navigate(NoteDetail(note.id)) })
+                    itemsIndexed(state.notes, key = { _, note -> note.id }) { index, note ->
+                        NoteCard(note = note, onClick = { nav.navigate(NoteDetail(note.id)) }, modifier = Modifier.dhRowEntrance(index))
                     }
                 }
             }
@@ -89,16 +93,16 @@ fun NotesScreen(
 }
 
 @Composable
-private fun NoteCard(note: Note, onClick: () -> Unit) {
+private fun NoteCard(note: Note, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val locale = LocalConfiguration.current.locales[0]
     val dateText = SimpleDateFormat("d MMM yyyy, HH:mm", locale).format(Date(note.updatedAt))
-    DhCard(onClick = onClick) {
+    DhCard(modifier = modifier, onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 note.title.ifBlank { stringResource(R.string.note_untitled) },
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (note.isPinned) {
@@ -120,7 +124,7 @@ private fun NoteCard(note: Note, onClick: () -> Unit) {
         }
         Text(
             dateText,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

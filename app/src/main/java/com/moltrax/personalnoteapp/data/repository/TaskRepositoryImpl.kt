@@ -75,7 +75,7 @@ class TaskRepositoryImpl @Inject constructor(
         }
         // Single choke point: every mutation stages/cancels the alarm here,
         // so writers (UI, widget, focus timer) cannot forget it.
-        scheduler.refresh(task)
+        scheduler.refresh(task.id) { dao.getById(task.id)?.toDomain() }
     }
 
     override suspend fun delete(id: String) {
@@ -83,7 +83,7 @@ class TaskRepositoryImpl @Inject constructor(
             xrefDao.deleteLinksForTask(id)
             dao.delete(id)
         }
-        scheduler.cancel(id)
+        scheduler.refresh(id) { dao.getById(id)?.toDomain() }
     }
 
     override suspend fun setTaskCategories(taskId: String, names: Set<String>) {

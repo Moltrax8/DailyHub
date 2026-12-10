@@ -24,7 +24,13 @@
     <string name="empty_active">Bekleyen görev yok</string>
     <string name="categories_all">Tüm kategoriler</string>
     <string name="undo">Geri al</string>
-    <string name="task_completed">Görev güncellendi</string>
+    <string name="task_completed">Görev tamamlandı</string>
+    <string name="task_reopened">Görev yeniden açıldı</string>
+    <string name="focus_session_complete">Odak oturumu tamamlandı</string>
+    <string name="action_saving">Kaydediliyor</string>
+    <string name="note_title_field">Not başlığı</string>
+    <string name="task_no_results">Eşleşen görev yok</string>
+    <string name="action_clear_filters">Filtreleri temizle</string>
     <string name="subtasks_incomplete_title">Alt görevler tamamlanmadı</string>
     <string name="subtasks_incomplete_msg">Bu görevde %1$d alt görev hâlâ açık. Yine de tamamlansın mı?</string>
     <string name="complete_anyway">Yine de tamamla</string>
@@ -106,6 +112,11 @@
     <string name="notif_time_minutes">%1$d dakika</string>
     <string name="notif_time_one_hour">1 saat</string>
     <string name="notif_time_hours">%1$d saat</string>
+    <string name="notif_time_hours_minutes">%1$d saat %2$d dakika</string>
+    <string name="notif_body_now">%1$s için son tarih geldi.</string>
+    <string name="notif_body_overdue">%1$s için son tarih geçti.</string>
+    <string name="task_reminder_no_upcoming">Planlanmış hatırlatma yok</string>
+    <string name="task_reminder_at_deadline">Son tarih geldiğinde</string>
     <string name="widget_config_title">Widget ayarları</string>
     <string name="widget_no_pending">Kullanılabilir görev yok.</string>
     <string name="widget_filter_title">Başlık (isteğe bağlı)</string>
@@ -158,7 +169,7 @@
     <string name="tasks_group_today">Bugün</string>
     <string name="tasks_group_upcoming">Yaklaşan</string>
     <string name="tasks_group_no_date">Tarihsiz</string>
-    <string name="tasks_empty_desc">Bir görev ekle veya filtrelerini değiştir.</string>
+    <string name="tasks_empty_desc">Planlamak istediğin bir işi ekle.</string>
     <string name="tasks_empty_done_desc">Tamamladığın görevler burada görünür.</string>
     <string name="task_reminder_title">Hatırlatma</string>
     <string name="task_reminder_default_off">Kapalı</string>

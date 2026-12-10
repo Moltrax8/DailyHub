@@ -28,6 +28,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.work.ExistingWorkPolicy
+import androidx.work.WorkManager
+import com.moltrax.personalnoteapp.service.NotificationService
+import com.moltrax.personalnoteapp.worker.enqueueReminderReschedule
 import com.moltrax.personalnoteapp.ui.app.AppViewModel
 import com.moltrax.personalnoteapp.ui.update.UpdatePrompt
 import com.moltrax.personalnoteapp.ui.i18n.localizedConfiguration
@@ -35,10 +39,23 @@ import com.moltrax.personalnoteapp.ui.i18n.localizedFor
 import com.moltrax.personalnoteapp.ui.navigation.AppNavHost
 import com.moltrax.personalnoteapp.ui.theme.AppTheme
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val appVm: AppViewModel by viewModels()
+    @Inject lateinit var notificationService: NotificationService
+    private var previousReminderAccess: Pair<Boolean, Boolean>? = null
+
+    override fun onResume() {
+        super.onResume()
+        val access = notificationService.areNotificationsEnabled() to notificationService.canScheduleExactAlarms()
+        val previous = previousReminderAccess
+        previousReminderAccess = access
+        if (previous != null && previous != access) {
+            enqueueReminderReschedule(ExistingWorkPolicy.REPLACE, WorkManager.getInstance(this)::enqueueUniqueWork)
+        }
+    }
 
     // Routing request from the widget ("+" button → new task screen).
     private val pendingWidgetAction = mutableStateOf<String?>(null)

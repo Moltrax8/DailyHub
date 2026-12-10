@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.moltrax.personalnoteapp.MainActivity
 import com.moltrax.personalnoteapp.R
@@ -16,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 class NotificationBroadcastReceiver : BroadcastReceiver() {
     companion object {
@@ -24,27 +26,36 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        val taskId    = intent.getStringExtra("task_id") ?: return
-        val title     = intent.getStringExtra("task_title") ?: context.getString(R.string.notif_untitled_task)
-        val minutes   = intent.getIntExtra("reminder_minutes", 60)
+        val taskId = intent.getStringExtra("task_id") ?: return
         val pending = goAsync()
         scope.launch {
             try {
-                showNotification(context, taskId, title, minutes)
+                withTimeout(8_000) { showNotification(context, taskId, intent) }
+            } catch (error: Exception) {
+                Log.w("TaskReminder", "Could not deliver task reminder", error)
             } finally {
                 pending.finish()
             }
         }
     }
 
-    private suspend fun showNotification(context: Context, taskId: String, title: String, minutes: Int) {
-        // Localize to the selected language (one-shot short DataStore read — on a background thread).
-        val lang = runCatching {
-            TaskWidget.entryPoint(context).appPreferences().language.first()
-        }.getOrDefault("en")
-        val ctx = context.localizedFor(lang)
-
+    private suspend fun showNotification(context: Context, taskId: String, intent: Intent) {
+        val entry = TaskWidget.entryPoint(context)
+        val prefs = entry.appPreferences()
+        val ctx = context.localizedFor(prefs.language.first())
         ensureReminderChannel(ctx, ctx.getSystemService(NotificationManager::class.java), refreshExisting = false)
+        if (!prefs.systemAlertsEnabled.first() || !reminderDeliveryEnabled(context)) return
+        val task = entry.taskRepository().getById(taskId) ?: return
+        val dueAt = task.dueDate ?: return
+        if (task.isDone || ReminderDelivery.alreadyPosted(context, taskId, dueAt)) return
+        if (intent.hasExtra(EXTRA_REMINDER_DUE_AT) &&
+            intent.getLongExtra(EXTRA_REMINDER_DUE_AT, 0L) != dueAt) return
+        val lead = prefs.reminderMinutes.first()
+        if (intent.hasExtra(EXTRA_REMINDER_LEAD) &&
+            intent.getIntExtra(EXTRA_REMINDER_LEAD, -1) != lead) return
+        val remaining = dueAt - System.currentTimeMillis()
+        // An existing app can still have a pre-upgrade PendingIntent without deadline extras.
+        if (remaining > lead * 60_000L + 1_000L) return
 
         val tapIntent = Intent(ctx, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
@@ -58,14 +69,21 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        // Standard reminder text based on the time left until the deadline.
-        val timeLeft = when {
-            minutes <= 0   -> ctx.getString(R.string.notif_time_very_short)
-            minutes < 60   -> ctx.getString(R.string.notif_time_minutes, minutes)
-            minutes == 60  -> ctx.getString(R.string.notif_time_one_hour)
-            else           -> ctx.getString(R.string.notif_time_hours, minutes / 60)
+        val title = task.title.ifBlank { ctx.getString(R.string.notif_untitled_task) }
+        val minutes = (remaining.coerceAtLeast(0) + 59_999L).div(60_000L).toInt()
+        val body = when {
+            remaining < -60_000L -> ctx.getString(R.string.notif_body_overdue, title)
+            minutes == 0 -> ctx.getString(R.string.notif_body_now, title)
+            else -> {
+                val timeLeft = when {
+                    minutes < 60 -> ctx.getString(R.string.notif_time_minutes, minutes)
+                    minutes == 60 -> ctx.getString(R.string.notif_time_one_hour)
+                    minutes % 60 == 0 -> ctx.getString(R.string.notif_time_hours, minutes / 60)
+                    else -> ctx.getString(R.string.notif_time_hours_minutes, minutes / 60, minutes % 60)
+                }
+                ctx.getString(R.string.notif_body, title, timeLeft)
+            }
         }
-        val body = ctx.getString(R.string.notif_body, title, timeLeft)
 
         val notif = NotificationCompat.Builder(ctx, REMINDER_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
@@ -77,10 +95,6 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
 
-        // Tag-based notification: task id is the collision-free key, no int truncation.
-        // Also clear the legacy hashCode-based notification (migration).
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        runCatching { nm.cancel(taskId.hashCode()) }
-        nm.notify(taskId, 0, notif)
+        ReminderDelivery.post(ctx, taskId, dueAt, notif)
     }
 }

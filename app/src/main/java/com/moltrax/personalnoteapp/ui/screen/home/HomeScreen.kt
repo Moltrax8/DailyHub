@@ -1,5 +1,13 @@
 package com.moltrax.personalnoteapp.ui.screen.home
 
+import com.moltrax.personalnoteapp.ui.components.DhCheck
+import com.moltrax.personalnoteapp.ui.components.DhCreateAction
+import com.moltrax.personalnoteapp.ui.components.DhFilterChip
+import com.moltrax.personalnoteapp.ui.components.DhLoadingState
+import com.moltrax.personalnoteapp.ui.components.DhSearchField
+import com.moltrax.personalnoteapp.ui.components.DhSegmentedControl
+import com.moltrax.personalnoteapp.ui.theme.dhRowEntrance
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -19,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -29,13 +36,11 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +73,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.navigation.NavController
 import com.moltrax.personalnoteapp.R
 import com.moltrax.personalnoteapp.domain.model.Task
+import com.moltrax.personalnoteapp.service.reminderDeliveryEnabled
+import com.moltrax.personalnoteapp.service.reminderSettingsIntent
 import com.moltrax.personalnoteapp.ui.components.DhCard
 import com.moltrax.personalnoteapp.ui.components.DhEmptyState
 import com.moltrax.personalnoteapp.ui.components.DhSectionHeader
@@ -90,17 +97,18 @@ fun HomeScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var notifBannerDismissed by rememberSaveable { mutableStateOf(false) }
-    var notifEnabled by rememberSaveable { mutableStateOf(isNotificationsEnabled(context)) }
+    var notifEnabled by rememberSaveable { mutableStateOf(reminderDeliveryEnabled(context)) }
     val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var incompleteTask by remember { mutableStateOf<Task?>(null) }
     var showCategories by rememberSaveable { mutableStateOf(false) }
     val completedMessage = stringResource(R.string.task_completed)
+    val reopenedMessage = stringResource(R.string.task_reopened)
     val undoLabel = stringResource(R.string.undo)
     fun toggle(task: Task) {
         vm.toggleDone(task) { before ->
             scope.launch {
-                if (snackbars.showSnackbar(completedMessage, undoLabel) == SnackbarResult.ActionPerformed) {
+                if (snackbars.showSnackbar(if (before.isDone) reopenedMessage else completedMessage, undoLabel) == SnackbarResult.ActionPerformed) {
                     vm.undoCompletion(before)
                 }
             }
@@ -108,7 +116,7 @@ fun HomeScreen(
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        notifEnabled = it
+        notifEnabled = reminderDeliveryEnabled(context)
         notifBannerDismissed = true
     }
 
@@ -116,9 +124,9 @@ fun HomeScreen(
     val lifecycle = LocalLifecycleOwner.current
     DisposableEffect(lifecycle, context) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) {
+            if (event == Lifecycle.Event.ON_RESUME) {
                 today = LocalDate.now()
-                notifEnabled = isNotificationsEnabled(context)
+                notifEnabled = reminderDeliveryEnabled(context)
             }
         }
         lifecycle.lifecycle.addObserver(observer)
@@ -147,13 +155,12 @@ fun HomeScreen(
         }) },
         snackbarHost = { SnackbarHost(snackbars) },
         floatingActionButton = {
-            FloatingActionButton(onClick = { nav.navigate(TaskDetail("new")) }) {
-                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.home_new_task))
-            }
+            DhCreateAction(stringResource(R.string.home_new_task),
+                onClick = { nav.navigate(TaskDetail("new")) }, expanded = listState.firstVisibleItemIndex < 2)
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (!notifEnabled && !notifBannerDismissed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (!notifEnabled && !notifBannerDismissed) {
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     shape = MaterialTheme.shapes.medium,
@@ -170,8 +177,13 @@ fun HomeScreen(
                             style = MaterialTheme.typography.bodySmall,
                         )
                         TextButton(onClick = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                                PackageManager.PERMISSION_GRANTED
+                            ) {
                                 permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                context.startActivity(reminderSettingsIntent(context))
                             }
                         }) { Text(stringResource(R.string.notif_permission_open_settings)) }
                         IconButton(onClick = { notifBannerDismissed = true }) {
@@ -181,61 +193,62 @@ fun HomeScreen(
                 }
             }
 
-            OutlinedTextField(
+            DhSearchField(
                 value = state.query,
                 onValueChange = vm::setQuery,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                placeholder = { Text(stringResource(R.string.home_search_hint)) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (state.query.isNotEmpty()) {
-                        IconButton(onClick = { vm.setQuery("") }) {
-                            Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.common_clear))
-                        }
-                    }
-                },
-                singleLine = true,
+                placeholder = stringResource(R.string.home_search_hint),
+                onClear = { vm.setQuery("") },
             )
 
-            Row(
+            val statuses = listOf(TaskStatus.ALL, TaskStatus.ACTIVE, TaskStatus.DONE)
+            DhSegmentedControl(
+                options = listOf(R.string.filter_all, R.string.filter_active, R.string.filter_done)
+                    .map { stringResource(it) },
+                selectedIndex = statuses.indexOf(state.status),
+                onSelect = { vm.setStatus(statuses[it]) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+
+            if (state.categories.isNotEmpty()) Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(
+                DhFilterChip(
                     selected = state.selectedCategories.isEmpty(),
                     onClick = vm::clearCategories,
-                    label = { Text(stringResource(R.string.categories_all)) },
+                    label = stringResource(R.string.categories_all),
                 )
                 state.categories.forEach { category ->
-                    FilterChip(
+                    DhFilterChip(
                         selected = state.selectedCategories.contains(category.name),
                         onClick = { vm.toggleCategory(category.name) },
-                        label = { Text(category.name) },
+                        label = category.name,
                     )
                 }
             }
 
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(TaskStatus.ALL to R.string.filter_all, TaskStatus.ACTIVE to R.string.filter_active,
-                    TaskStatus.DONE to R.string.filter_done).forEach { (status, label) ->
-                    FilterChip(selected = state.status == status, onClick = { vm.setStatus(status) },
-                        label = { Text(stringResource(label)) })
-                }
-            }
-
             if (state.isLoading) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    DhLoadingState(message = stringResource(R.string.loading))
+                }
             } else if (entries.isEmpty()) {
+                val filtering = state.query.isNotBlank() || state.selectedCategories.isNotEmpty()
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     DhEmptyState(
-                        icon = Icons.Default.Search,
-                        title = stringResource(if (state.status == TaskStatus.DONE) R.string.empty_done else R.string.empty_all),
-                        description = stringResource(
-                            if (state.status == TaskStatus.DONE) R.string.tasks_empty_done_desc else R.string.tasks_empty_desc
+                        icon = if (filtering) Icons.Default.Search else Icons.Default.Checklist,
+                        title = stringResource(when {
+                            filtering -> R.string.task_no_results
+                            state.status == TaskStatus.DONE -> R.string.empty_done
+                            state.status == TaskStatus.ACTIVE -> R.string.empty_active
+                            else -> R.string.empty_all
+                        }),
+                        description = if (filtering) "" else stringResource(
+                            if (state.status == TaskStatus.DONE) R.string.tasks_empty_done_desc else R.string.tasks_empty_desc,
                         ),
-                        actionLabel = stringResource(R.string.home_new_task),
-                        onAction = { nav.navigate(TaskDetail("new")) },
+                        actionLabel = if (filtering) stringResource(R.string.action_clear_filters) else null,
+                        onAction = { vm.setQuery(""); vm.clearCategories() },
                     )
                 }
             } else {
@@ -247,7 +260,7 @@ fun HomeScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    entries.forEach { entry ->
+                    entries.forEachIndexed { index, entry ->
                         when (entry) {
                             is TaskListEntry.Header -> item(key = entry.key) {
                                 DhSectionHeader(title = stringResource(entry.titleRes))
@@ -256,6 +269,7 @@ fun HomeScreen(
                                 ReorderableItem(reorderState, key = entry.task.id) {
                                     TaskRow(
                                         task = entry.task,
+                                        modifier = Modifier.dhRowEntrance(index),
                                         onOpen = { nav.navigate(TaskDetail(entry.task.id)) },
                                         onToggle = {
                                             if (!entry.task.isDone && entry.task.doneSubtaskCount < entry.task.subtaskCount)
@@ -292,19 +306,19 @@ fun HomeScreen(
 }
 
 @Composable
-private fun TaskRow(task: Task, onOpen: () -> Unit, onToggle: () -> Unit, dragHandle: @Composable () -> Unit) {
+private fun TaskRow(task: Task, onOpen: () -> Unit, onToggle: () -> Unit, dragHandle: @Composable () -> Unit, modifier: Modifier = Modifier) {
     val locale = LocalConfiguration.current.locales[0]
     val dueText = task.dueDate?.let { millis ->
         val fmt = SimpleDateFormat("d MMM, HH:mm", locale)
         fmt.format(Date(millis))
     }
-    DhCard(onClick = onOpen) {
+    DhCard(modifier = modifier, onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = task.isDone, onCheckedChange = { onToggle() })
+            DhCheck(checked = task.isDone, onCheckedChange = onToggle, contentDescription = task.title)
             Column(Modifier.weight(1f)) {
                 Text(
                     text = task.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     color = if (task.isDone) MaterialTheme.colorScheme.onSurfaceVariant
                     else MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
@@ -318,7 +332,7 @@ private fun TaskRow(task: Task, onOpen: () -> Unit, onToggle: () -> Unit, dragHa
                 if (meta.isNotEmpty()) {
                     Text(
                         meta.joinToString("  ·  "),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -418,8 +432,3 @@ private fun CategoryManager(categories: List<com.moltrax.personalnoteapp.domain.
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.action_cancel)) } })
     }
 }
-
-private fun isNotificationsEnabled(context: android.content.Context): Boolean =
-    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-        PackageManager.PERMISSION_GRANTED

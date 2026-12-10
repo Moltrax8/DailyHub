@@ -22,6 +22,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -91,8 +94,9 @@ fun DailyHubScaffold(
                         NavigationRailItem(
                             selected = d.matches(route),
                             onClick = { d.navigate(nav) },
+                            modifier = Modifier.semantics { contentDescription = label },
                             icon = { Icon(d.icon, contentDescription = null) },
-                            label = { Text(label) },
+                            label = { Text(label, Modifier.clearAndSetSemantics {}) },
                         )
                     }
                 }
@@ -109,8 +113,9 @@ fun DailyHubScaffold(
                                 NavigationBarItem(
                                     selected = d.matches(route),
                                     onClick = { d.navigate(nav) },
-                                    icon = { Icon(d.icon, contentDescription = label) },
-                                    label = { Text(label) },
+                                    modifier = Modifier.semantics { contentDescription = label },
+                                    icon = { Icon(d.icon, contentDescription = null) },
+                                    label = { Text(label, Modifier.clearAndSetSemantics {}) },
                                 )
                             }
                         }

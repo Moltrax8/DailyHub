@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -17,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.moltrax.personalnoteapp.R
 import com.moltrax.personalnoteapp.ui.components.DhTopBar
+import com.moltrax.personalnoteapp.ui.components.DhLoadingState
 
 @Composable
 fun NoteDetailScreen(nav: NavController, noteId: String, vm: NoteDetailViewModel = hiltViewModel()) {
@@ -38,21 +40,27 @@ fun NoteDetailScreen(nav: NavController, noteId: String, vm: NoteDetailViewModel
                 if (noteId != "new") IconButton(onClick = { confirmDelete = true }) {
                     Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.action_delete))
                 }
-                TextButton(onClick = { vm.save { nav.popBackStack() } },
+                Button(onClick = { vm.save { nav.popBackStack() } },
                     enabled = state.loaded && !state.saving &&
                         (state.note.title.isNotBlank() || state.note.body.isNotBlank())) {
-                    Text(stringResource(R.string.action_save))
+                    Text(stringResource(if (state.saving) R.string.action_saving else R.string.action_save))
                 }
             })
     }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).imePadding()
+        if (!state.loaded && !state.missing) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                DhLoadingState(stringResource(R.string.loading))
+            }
+        } else Column(Modifier.fillMaxSize().padding(padding).imePadding()
             .verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(value = state.note.title, onValueChange = { vm.edit(title = it) },
-                label = { Text(stringResource(R.string.task_title_field)) }, singleLine = true,
+                label = { Text(stringResource(R.string.note_title_field)) }, singleLine = true,
+                textStyle = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = state.note.body, onValueChange = { vm.edit(body = it) },
                 label = { Text(stringResource(R.string.note_body)) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 300.dp))
+                modifier = Modifier.fillMaxWidth().heightIn(min = 300.dp),
+                textStyle = MaterialTheme.typography.bodyLarge)
         }
     }
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false },

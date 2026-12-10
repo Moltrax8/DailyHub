@@ -16,23 +16,24 @@ class NotesUiTest {
 
     @Test fun createPinSearchEditAndDeleteLocalNote() {
         val title = "NotesCheck${System.currentTimeMillis()}"
+        val note = compose.onNode(hasText(title) and !hasSetTextAction())
         compose.onNodeWithContentDescription("Notes").performClick()
         compose.onNodeWithContentDescription("New note").performClick()
-        compose.onNodeWithText("Title").performTextInput(title)
+        compose.onNodeWithText("Note title").performTextInput(title)
         compose.onNodeWithText("Note", substring = false).performTextInput("Local-only body")
         compose.onNodeWithContentDescription("Pin note").performClick()
         compose.onNodeWithText("Save").performClick()
         compose.waitUntil(15_000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("Pinned").assertIsDisplayed()
+        note.assert(hasContentDescription("Pinned")).assertIsDisplayed()
         compose.onNodeWithText("Search notes").performTextInput(title)
-        compose.onNodeWithText(title).performClick()
+        note.performClick()
         compose.onNodeWithText("Local-only body").performTextReplacement("Edited local body")
         compose.onNodeWithText("Save").performClick()
         compose.waitUntil(15_000) { compose.onAllNodesWithText("Edited local body").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText(title).performClick()
+        note.performClick()
         compose.onNodeWithContentDescription("Delete").performClick()
         compose.onNodeWithText("Delete", substring = false).performClick()
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("New note").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText(title).assertDoesNotExist()
+        note.assertDoesNotExist()
     }
 }

@@ -25,9 +25,16 @@ Debug builds need no credentials or API keys.
 .\gradlew.bat :app:assembleDebugAndroidTest
 ```
 
-The debug APK is `app/build/outputs/apk/debug/DailyHub-v1.2.0.apk` (testing only).
-Published updates use the signed release APK, `DailyHub-v1.2.0.apk`, with version code `10200`.
+The debug APK is `app/build/outputs/apk/debug/DailyHub-v<version>.apk` for testing.
+Published updates use a signed APK named `DailyHub-v<version>.apk`. Version 1.4.0 uses version code `10400`.
 Instrumentation tests require a device/emulator; compilation alone does not run them.
+
+## Task reminders
+
+Confirm both the date and time in the task editor. Reminders use the lead time in
+Settings. If that window has already passed, the reminder is scheduled at the
+deadline. The Notifications section links to the Android setting that controls
+delivery. Android can delay inexact reminders when exact timing is unavailable.
 
 ## Releases and updates
 

@@ -22,7 +22,7 @@ object AppColors {
     val LightSurfaceContainer = Color(0xFFE1E4EA)
     val LightTextPrimary = Color(0xFF161A23)
     val LightTextSecondary = Color(0xFF525B6B)
-    val LightTextMuted = Color(0xFF8A93A3)
+    val LightTextMuted = Color(0xFF5C6575)
     val LightBorder = Color(0xFFDDE1E8)
 
     // Dark theme surfaces (graphite/slate, calm).
@@ -32,7 +32,7 @@ object AppColors {
     val BgContainer = Color(0xFF262B37)
     val TextPrimary = Color(0xFFE8EAF0)
     val TextSecondary = Color(0xFFA7AEBD)
-    val TextMuted = Color(0xFF6E7686)
+    val TextMuted = Color(0xFFA0A9B9)
     val BorderSubtle = Color(0xFF2C323F)
 
     // Semantic states — readable on both themes.

@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +40,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.moltrax.personalnoteapp.BuildConfig
@@ -78,6 +82,19 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
     var checkResult by remember { mutableStateOf<UpdateCheck?>(null) }
+    var notificationsEnabled by remember { mutableStateOf(vm.areNotificationsEnabled()) }
+    var exactAlarmsEnabled by remember { mutableStateOf(vm.canScheduleExactAlarms()) }
+    val lifecycle = LocalLifecycleOwner.current
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsEnabled = vm.areNotificationsEnabled()
+                exactAlarmsEnabled = vm.canScheduleExactAlarms()
+            }
+        }
+        lifecycle.lifecycle.addObserver(observer)
+        onDispose { lifecycle.lifecycle.removeObserver(observer) }
+    }
 
     Scaffold(
         topBar = {
@@ -163,13 +180,13 @@ fun SettingsScreen(
                 DhSettingsRow(
                     title = stringResource(R.string.settings_notif_permission),
                     supporting = stringResource(
-                        if (vm.areNotificationsEnabled()) R.string.settings_notif_status_on
+                        if (notificationsEnabled) R.string.settings_notif_status_on
                         else R.string.settings_notif_status_off
                     ),
                     leading = { DhTonalIcon(Icons.Default.Notifications, contentDescription = null) },
                     onClick = { vm.openNotificationSettings() },
                 )
-                if (!vm.canScheduleExactAlarms()) {
+                if (!exactAlarmsEnabled) {
                     DhDivider()
                     DhSettingsRow(
                         title = stringResource(R.string.settings_exact_alarm_title),

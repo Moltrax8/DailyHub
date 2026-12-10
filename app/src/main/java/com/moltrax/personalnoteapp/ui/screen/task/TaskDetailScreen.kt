@@ -48,9 +48,16 @@ import com.moltrax.personalnoteapp.ui.components.DhTopBar
 import com.moltrax.personalnoteapp.ui.navigation.FocusTimer
 import com.moltrax.personalnoteapp.ui.screen.settings.SettingsViewModel
 import java.text.SimpleDateFormat
+import com.moltrax.personalnoteapp.domain.util.deadlineMillis
+import com.moltrax.personalnoteapp.domain.util.pickerDate
+import com.moltrax.personalnoteapp.domain.util.planReminder
+import com.moltrax.personalnoteapp.domain.util.toPickerMillis
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZonedDateTime
+import java.time.ZoneId
 import java.util.Calendar
 import java.util.Date
-import java.util.TimeZone
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -74,22 +81,9 @@ fun TaskDetailScreen(
 
     val context = LocalContext.current
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
-    var showTimePicker by rememberSaveable { mutableStateOf(false) }
+    var pendingDate by rememberSaveable { mutableStateOf<String?>(null) }
     var deadlineError by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-
-    // Applies the selected due time; rejects a moment in the past with a warning
-    // (1 min tolerance: "today, current minute" counts as valid). Returns true when applied.
-    fun applyDeadline(candidate: Long): Boolean {
-        return if (candidate + 60_000L < System.currentTimeMillis()) {
-            deadlineError = context.getString(R.string.task_past_date_error)
-            false
-        } else {
-            deadlineError = null
-            vm.update { copy(dueDate = candidate) }
-            true
-        }
-    }
 
     LaunchedEffect(taskId) { vm.load(taskId) }
 
@@ -129,10 +123,10 @@ fun TaskDetailScreen(
                             Icon(Icons.Default.Timer, contentDescription = stringResource(R.string.cd_focus))
                         }
                     }
-                    TextButton(
+                    Button(
                         onClick = { vm.save { nav.popBackStack() } },
                         enabled = state.title.isNotBlank() && !state.isSaving,
-                    ) { Text(stringResource(R.string.action_save)) }
+                    ) { Text(stringResource(if (state.isSaving) R.string.action_saving else R.string.action_save)) }
                 },
             )
         }
@@ -176,8 +170,13 @@ fun TaskDetailScreen(
                     else -> deadlineFmt.format(Date(due))
                 }
             } ?: stringResource(R.string.task_deadline_unset)
+            val currentReminder = planReminder(state.dueDate, System.currentTimeMillis(), reminderMinutes)
             val reminderText = if (!systemAlerts) {
                 stringResource(R.string.task_reminder_default_off)
+            } else if (currentReminder == null) {
+                stringResource(R.string.task_reminder_no_upcoming)
+            } else if (currentReminder.minutesLeftAtFire == 0) {
+                stringResource(R.string.task_reminder_at_deadline)
             } else if (reminderMinutes < 60) {
                 context.resources.getQuantityString(R.plurals.reminder_minutes_before, reminderMinutes, reminderMinutes)
             } else if (reminderMinutes % 60 == 0) {
@@ -209,7 +208,7 @@ fun TaskDetailScreen(
                             }
                         }
                     },
-                    onClick = { showDatePicker = true },
+                    onClick = { deadlineError = null; showDatePicker = true },
                 )
                 DhDivider()
                 DhSettingsRow(
@@ -416,32 +415,23 @@ fun TaskDetailScreen(
             // is the explicit prioritization mechanism.
         }
 
-        // Date picker (Material3). The picked date is combined with the current time component.
+        val zone = ZoneId.systemDefault()
         if (showDatePicker) {
-            // Today's UTC start of day: makes past days unselectable in the DatePicker.
-            val utcTodayMidnight = remember {
-                Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                    timeInMillis = System.currentTimeMillis()
-                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                }.timeInMillis
-            }
+            val today = LocalDate.now(zone)
+            val existing = state.dueDate?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+            val earliest = today.toPickerMillis()
             val dateState = rememberDatePickerState(
-                initialSelectedDateMillis = state.dueDate ?: System.currentTimeMillis(),
+                initialSelectedDateMillis = (existing?.takeUnless { it.isBefore(today) } ?: today).toPickerMillis(),
                 selectableDates = object : SelectableDates {
-                    override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis >= utcTodayMidnight
-                    override fun isSelectableYear(year: Int) =
-                        year >= Calendar.getInstance().get(Calendar.YEAR)
+                    override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis >= earliest
+                    override fun isSelectableYear(year: Int) = year >= today.year
                 },
             )
             DatePickerDialog(
                 onDismissRequest = { showDatePicker = false },
                 confirmButton = {
                     TextButton(onClick = {
-                        dateState.selectedDateMillis?.let { picked ->
-                            // One flow: picking the date continues straight into the time picker.
-                            if (applyDeadline(mergeDate(state.dueDate, picked))) showTimePicker = true
-                        }
+                        pendingDate = dateState.selectedDateMillis?.let { pickerDate(it).toString() }
                         showDatePicker = false
                     }) { Text(stringResource(R.string.action_ok)) }
                 },
@@ -451,57 +441,39 @@ fun TaskDetailScreen(
             ) { DatePicker(state = dateState) }
         }
 
-        // Time picker. If no date exists yet, it is combined with today's date.
-        if (showTimePicker) {
-            val base = Calendar.getInstance().apply { state.dueDate?.let { timeInMillis = it } }
-            val timeState = rememberTimePickerState(
-                initialHour = base.get(Calendar.HOUR_OF_DAY),
-                initialMinute = base.get(Calendar.MINUTE),
-                is24Hour = true,
-            )
+        pendingDate?.let { selected ->
+            val date = LocalDate.parse(selected)
+            val now = ZonedDateTime.now(zone)
+            val base = state.dueDate?.let { Instant.ofEpochMilli(it).atZone(zone) }
+                ?.takeIf { date != now.toLocalDate() || it.toLocalTime() > now.toLocalTime() }
+                ?: now.plusMinutes(1)
+            val time = rememberTimePickerState(base.hour, base.minute, is24Hour = true)
+            fun close() { pendingDate = null; deadlineError = null }
             AlertDialog(
-                onDismissRequest = { showTimePicker = false },
+                onDismissRequest = ::close,
                 confirmButton = {
                     TextButton(onClick = {
-                        applyDeadline(mergeTime(state.dueDate, timeState.hour, timeState.minute))
-                        showTimePicker = false
+                        val candidate = deadlineMillis(date, time.hour, time.minute, zone)
+                        if (candidate > System.currentTimeMillis()) {
+                            vm.update { copy(dueDate = candidate) }
+                            close()
+                        } else {
+                            deadlineError = context.getString(R.string.task_past_date_error)
+                        }
                     }) { Text(stringResource(R.string.action_ok)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showTimePicker = false }) { Text(stringResource(R.string.action_dismiss)) }
+                    TextButton(onClick = ::close) { Text(stringResource(R.string.action_dismiss)) }
                 },
-                text = { TimePicker(state = timeState) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TimePicker(state = time)
+                        deadlineError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    }
+                },
             )
         }
     }
-}
-
-/**
- * Merges the UTC start-of-day millis from the DatePicker with the current time component. If no
- * time has been picked yet, the current hour-minute is used (so picking "today" is not immediately
- * in the past because of a fixed default).
- */
-private fun mergeDate(current: Long?, pickedUtcMillis: Long): Long {
-    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = pickedUtcMillis }
-    val cal = Calendar.getInstance()
-    if (current != null) cal.timeInMillis = current
-    cal.set(Calendar.YEAR, utc.get(Calendar.YEAR))
-    cal.set(Calendar.MONTH, utc.get(Calendar.MONTH))
-    cal.set(Calendar.DAY_OF_MONTH, utc.get(Calendar.DAY_OF_MONTH))
-    cal.set(Calendar.SECOND, 0)
-    cal.set(Calendar.MILLISECOND, 0)
-    return cal.timeInMillis
-}
-
-/** Merges the picked hour/minute with the current date (today if none). */
-private fun mergeTime(current: Long?, hour: Int, minute: Int): Long {
-    val cal = Calendar.getInstance()
-    if (current != null) cal.timeInMillis = current
-    cal.set(Calendar.HOUR_OF_DAY, hour)
-    cal.set(Calendar.MINUTE, minute)
-    cal.set(Calendar.SECOND, 0)
-    cal.set(Calendar.MILLISECOND, 0)
-    return cal.timeInMillis
 }
 
 /** How long a just-checked subtask stays visible before it drops off the checklist. */

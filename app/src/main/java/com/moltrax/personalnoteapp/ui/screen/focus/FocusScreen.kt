@@ -1,6 +1,9 @@
 package com.moltrax.personalnoteapp.ui.screen.focus
 
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import com.moltrax.personalnoteapp.ui.theme.DhMotion
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +19,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -24,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.moltrax.personalnoteapp.R
 import com.moltrax.personalnoteapp.ui.components.DhErrorState
+import com.moltrax.personalnoteapp.ui.components.DhEmptyState
 import com.moltrax.personalnoteapp.ui.components.DhLoadingState
 import com.moltrax.personalnoteapp.ui.components.DhTopBar
 
@@ -31,16 +37,16 @@ import com.moltrax.personalnoteapp.ui.components.DhTopBar
 @Composable
 fun FocusScreen(nav: NavController, taskId: String, vm: FocusTimerViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
-
     LaunchedEffect(taskId) { vm.load(taskId) }
 
-    if (state.isCompleted) {
-        LaunchedEffect(Unit) { nav.popBackStack() }
+    val haptic = LocalHapticFeedback.current
+    LaunchedEffect(state.isCompleted) {
+        if (state.isCompleted) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
     val accent = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.surfaceVariant
+    val animatedProgress by animateFloatAsState(state.progress, tween(260, easing = DhMotion.ease), label = "focus progress")
 
     Scaffold(
         topBar = {
@@ -50,9 +56,17 @@ fun FocusScreen(nav: NavController, taskId: String, vm: FocusTimerViewModel = hi
                 backContentDescription = stringResource(R.string.action_back),
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         when {
+            state.isCompleted -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                DhEmptyState(
+                    icon = Icons.Default.Check,
+                    title = stringResource(R.string.focus_session_complete),
+                    description = state.task?.title.orEmpty(),
+                    actionLabel = stringResource(R.string.action_back),
+                    onAction = { nav.popBackStack() },
+                )
+            }
             state.isLoading -> Column(
                 modifier = Modifier.fillMaxSize().padding(padding),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -78,23 +92,23 @@ fun FocusScreen(nav: NavController, taskId: String, vm: FocusTimerViewModel = hi
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(260.dp)) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 24.dp).size(260.dp)) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val stroke = Stroke(width = 20f, cap = StrokeCap.Round)
-                    val inset = 10f
+                    val stroke = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round)
+                    val inset = stroke.width / 2f
                     drawArc(color = track, startAngle = -90f, sweepAngle = 360f,
                         useCenter = false, style = stroke,
                         topLeft = Offset(inset, inset),
                         size = Size(size.width - inset * 2, size.height - inset * 2))
                     drawArc(color = accent, startAngle = -90f,
-                        sweepAngle = -360f * state.progress,
+                        sweepAngle = -360f * animatedProgress,
                         useCenter = false, style = stroke,
                         topLeft = Offset(inset, inset),
                         size = Size(size.width - inset * 2, size.height - inset * 2))
                 }
                 Text(
                     "%02d:%02d".format(state.minutesLeft, state.secondsLeft),
-                    style = MaterialTheme.typography.displayLarge,
+                    style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                 )

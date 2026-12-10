@@ -1,8 +1,12 @@
 package com.moltrax.personalnoteapp.ui.screen.calendar
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,7 +22,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -27,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -45,6 +55,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Date
+import kotlin.math.abs
 
 @Composable
 fun CalendarScreen(nav: NavController) {
@@ -96,20 +107,55 @@ fun CalendarContent(
         map
     }
 
+    fun changeMonth(delta: Long) {
+        val next = YearMonth.parse(currentMonthIso).plusMonths(delta)
+        val day = LocalDate.parse(selectedDateIso).dayOfMonth
+        currentMonthIso = next.toString()
+        selectedDateIso = next.atDay(day.coerceAtMost(next.lengthOfMonth())).toString()
+    }
+
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(MaterialTheme.colorScheme.background)) {
         MonthHeader(
             month = currentMonth,
-            onPrev = { currentMonthIso = currentMonth.minusMonths(1).toString() },
-            onNext = { currentMonthIso = currentMonth.plusMonths(1).toString() },
+            onPrev = { changeMonth(-1) },
+            onNext = { changeMonth(1) },
         )
         WeekdayRow()
-        MonthGrid(
-            month = currentMonth,
-            today = today,
-            selected = selectedDate,
-            occurrences = occurrences,
-            onSelect = { selectedDateIso = it.toString() },
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val threshold = with(LocalDensity.current) { 72.dp.toPx() }
+        val travel = with(LocalDensity.current) { 30.dp.toPx() }
+        var drag by remember { mutableFloatStateOf(0f) }
+        var dragging by remember { mutableStateOf(false) }
+        val offset by animateFloatAsState(
+            if (dragging) travel * drag / (threshold + abs(drag)) else 0f,
+            if (dragging) snap() else spring(dampingRatio = 0.72f),
+            label = "month swipe",
         )
+        Box(Modifier.testTag("calendar-month-grid").pointerInput(rtl, threshold) {
+            detectHorizontalDragGestures(
+                onDragStart = { drag = 0f; dragging = true },
+                onDragCancel = { dragging = false; drag = 0f },
+                onDragEnd = {
+                    val direction = if (rtl) -drag else drag
+                    if (abs(direction) >= threshold) {
+                        changeMonth(if (direction < 0f) 1L else -1L)
+                    }
+                    dragging = false
+                    drag = 0f
+                },
+                onHorizontalDrag = { change, amount -> change.consume(); drag += amount },
+            )
+        }) {
+            Box(Modifier.graphicsLayer { translationX = offset }) {
+                MonthGrid(
+                    month = currentMonth,
+                    today = today,
+                    selected = selectedDate,
+                    occurrences = occurrences,
+                    onSelect = { selectedDateIso = it.toString() },
+                )
+            }
+        }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         DayTaskList(
             date = selectedDate,
@@ -186,7 +232,7 @@ private fun MonthGrid(
                             onClick = { onSelect(date) },
                         )
                     } else {
-                        Box(Modifier.weight(1f).aspectRatio(1f))
+                        Box(Modifier.weight(1f).height(48.dp))
                     }
                     cell++
                 }
@@ -214,8 +260,7 @@ private fun DayCell(
     val description = stringResource(R.string.calendar_day_desc, dateText, taskCount)
     Box(
         modifier = modifier
-            .aspectRatio(1f)
-            .padding(3.dp)
+            .heightIn(min = 48.dp)
             .clip(shape)
             .background(
                 when {
@@ -237,7 +282,7 @@ private fun DayCell(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 day.toString(),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
                 else MaterialTheme.colorScheme.onBackground,
@@ -254,7 +299,7 @@ private fun DayCell(
                 if (taskCount > 1) {
                     Text(
                         taskCount.toString(),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                     )

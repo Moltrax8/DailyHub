@@ -39,7 +39,7 @@ fun DhTopBar(
             Text(
                 title,
                 style = MaterialTheme.typography.titleLarge,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         },

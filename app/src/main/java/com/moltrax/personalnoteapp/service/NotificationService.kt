@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.app.Notification
 import androidx.core.app.NotificationManagerCompat
 import com.moltrax.personalnoteapp.domain.model.Task
 import com.moltrax.personalnoteapp.domain.util.planReminder
@@ -23,6 +24,41 @@ private const val KEY_DIAG_EXACT        = "last_exact"
 private const val KEY_DIAG_RECORDED_AT  = "last_recorded_at"
 
 const val ACTION_TASK_REMINDER = "com.moltrax.personalnoteapp.ACTION_TASK_REMINDER"
+internal const val EXTRA_REMINDER_DUE_AT = "reminder_due_at"
+internal const val EXTRA_REMINDER_LEAD = "reminder_lead"
+
+internal fun reminderChannelEnabled(context: Context): Boolean =
+    context.getSystemService(NotificationManager::class.java)
+        .getNotificationChannel(REMINDER_CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+
+internal fun reminderDeliveryEnabled(context: Context): Boolean =
+    NotificationManagerCompat.from(context).areNotificationsEnabled() && reminderChannelEnabled(context)
+
+internal fun reminderSettingsIntent(context: Context): Intent =
+    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    } else {
+        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .putExtra(Settings.EXTRA_CHANNEL_ID, REMINDER_CHANNEL_ID)
+    }
+
+internal object ReminderDelivery {
+    private fun record(context: Context) = context.getSharedPreferences("reminder_delivery", Context.MODE_PRIVATE)
+
+    fun alreadyPosted(context: Context, taskId: String, dueAt: Long): Boolean =
+        record(context).getLong(taskId, Long.MIN_VALUE) == dueAt
+
+    @Synchronized
+    fun post(context: Context, taskId: String, dueAt: Long, notification: Notification) {
+        if (!reminderDeliveryEnabled(context) || alreadyPosted(context, taskId, dueAt)) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.cancel(taskId.hashCode())
+        manager.notify(taskId, 0, notification)
+        record(context).edit().putLong(taskId, dueAt).apply()
+    }
+}
 
 /**
  * Task id (UUID string) -> stable int request/notification code mapping.
@@ -75,13 +111,11 @@ class NotificationService @Inject constructor(
 
     /** Whether notification permission is on (including POST_NOTIFICATIONS on Android 13+). */
     fun areNotificationsEnabled(): Boolean =
-        NotificationManagerCompat.from(context).areNotificationsEnabled()
+        reminderDeliveryEnabled(context)
 
-    /** Intent to the app's system notification settings screen. */
+    /** Opens the app or channel settings according to which permission is blocked. */
     fun appNotificationSettingsIntent(): Intent =
-        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        reminderSettingsIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     private fun alarmIntent(taskId: String): Intent =
         Intent(context, NotificationBroadcastReceiver::class.java).apply {
@@ -100,19 +134,16 @@ class NotificationService @Inject constructor(
      *   (or nothing staged when there is no usable deadline).
      */
     fun scheduleReminder(task: Task, reminderMinutes: Int = 60): Boolean {
-        val plan = planReminder(task.dueDate, System.currentTimeMillis(), reminderMinutes)
-            ?: return false
+        val dueAt = task.dueDate ?: return false
+        val plan = planReminder(dueAt, System.currentTimeMillis(), reminderMinutes) ?: return false
+        if (ReminderDelivery.alreadyPosted(context, task.id, dueAt)) return false
 
-        // The notification text must show the ACTUAL remaining time: if the reminder window already passed
-        // (fireAt = due) this is 0 ("very short" text), otherwise reminderMinutes. This way a notification
-        // firing at the deadline never wrongly says "1 hour left".
-        val minutesLeftAtFire = plan.minutesLeftAtFire
         val fireAt = plan.fireAt
 
         val notifIntent = alarmIntent(task.id).apply {
             putExtra("task_id", task.id)
-            putExtra("task_title", task.title)
-            putExtra("reminder_minutes", minutesLeftAtFire)
+            putExtra(EXTRA_REMINDER_DUE_AT, dueAt)
+            putExtra(EXTRA_REMINDER_LEAD, reminderMinutes)
         }
         val pi = PendingIntent.getBroadcast(
             context,
@@ -121,10 +152,15 @@ class NotificationService @Inject constructor(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val am = context.getSystemService(AlarmManager::class.java)
-        val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
-        if (exact) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, fireAt, pi)
-        } else {
+        val exact = if (canScheduleExactAlarms()) {
+            try {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, fireAt, pi)
+                true
+            } catch (_: SecurityException) {
+                false
+            }
+        } else false
+        if (!exact) {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, fireAt, pi)
         }
         recordLastReminder(task.id, fireAt, exact)
@@ -189,18 +225,18 @@ class NotificationService @Inject constructor(
 
     fun cancelReminder(taskId: String) {
         clearLastReminder(taskId)
+        context.getSystemService(NotificationManager::class.java).cancel(taskId, 0)
         val pi = PendingIntent.getBroadcast(
             context,
             NotificationIds.stableId(context, taskId),
             alarmIntent(taskId),
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
-        ) ?: run {
-            // Also try clearing the legacy hashCode-based PendingIntent (migration).
-            cancelLegacyReminder(taskId)
-            return
+        )
+        if (pi != null) {
+            context.getSystemService(AlarmManager::class.java).cancel(pi)
+            pi.cancel()
         }
-        context.getSystemService(AlarmManager::class.java).cancel(pi)
-        pi.cancel()
+        cancelLegacyReminder(taskId)
     }
 
     /** Bulk cancel: leaves no orphaned alarms when alerts are turned off/re-scheduled. */
