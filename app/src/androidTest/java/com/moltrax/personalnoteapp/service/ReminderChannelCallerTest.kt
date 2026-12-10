@@ -13,7 +13,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import com.moltrax.personalnoteapp.R
 import com.moltrax.personalnoteapp.data.local.preferences.AppPreferences
+import com.moltrax.personalnoteapp.domain.model.Task
 import com.moltrax.personalnoteapp.ui.i18n.localizedFor
+import com.moltrax.personalnoteapp.widget.TaskWidget
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -77,13 +79,22 @@ class ReminderChannelCallerTest {
     }
 
     @Test fun receiverCreatesMissingChannelUsingTheSavedApplicationLanguage() = runBlocking {
-        prefs.setLanguage("tr")
-        manager.deleteNotificationChannel("task_reminders")
-        deliverReminder()
-        val channel = manager.getNotificationChannel("task_reminders")!!
-        assertEquals(context.localizedFor("tr").getString(R.string.notif_channel_description), channel.description)
-        assertTrue(channel.canShowBadge())
-        assertTrue(manager.activeNotifications.any { it.tag == taskId && it.notification.channelId == "task_reminders" })
+        val repo = TaskWidget.entryPoint(context).taskRepository()
+        val alertsEnabled = prefs.systemAlertsEnabled.first()
+        try {
+            prefs.setSystemAlertsEnabled(true)
+            prefs.setLanguage("tr")
+            repo.upsert(Task(id = taskId, title = "Channel regression test", dueDate = System.currentTimeMillis() - 1_000L))
+            manager.deleteNotificationChannel("task_reminders")
+            deliverReminder()
+            val channel = manager.getNotificationChannel("task_reminders")!!
+            assertEquals(context.localizedFor("tr").getString(R.string.notif_channel_description), channel.description)
+            assertTrue(channel.canShowBadge())
+            assertTrue(manager.activeNotifications.any { it.tag == taskId && it.notification.channelId == "task_reminders" })
+        } finally {
+            repo.delete(taskId)
+            prefs.setSystemAlertsEnabled(alertsEnabled)
+        }
     }
 
     @Test fun receiverLeavesExistingMetadataAndLegacyChannelUntouched() {
