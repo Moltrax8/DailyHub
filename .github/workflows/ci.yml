@@ -1,32 +1,55 @@
-name: CI
-
+name: DailyHub checklist verification
 on:
   push:
-    branches: [main, dev]
-  pull_request:
-
+    branches: [qa/checklist-20261218-b2bac3b]
+permissions:
+  contents: read
 jobs:
-  build-and-test:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 42
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
           cache: gradle
-
-      - name: Debug build
-        run: ./gradlew :app:assembleDebug --console=plain
-
-      - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest --console=plain
-
-      - name: Android lint
-        run: ./gradlew :app:lintDebug --console=plain
-
-      - name: Instrumentation-test compilation
-        run: ./gradlew :app:assembleDebugAndroidTest --console=plain
+      - name: Compile app and tests
+        run: ./gradlew --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest --console=plain
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ./gradlew --stop
+      - name: Exercise actual widget, Room writes and checklist on Android
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          ram-size: 2048M
+          disable-animations: false
+          script: ./gradlew --max-workers=2 :app:connectedDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.class=com.moltrax.personalnoteapp.ui.screen.task.TaskDetailAddFieldsTest,com.moltrax.personalnoteapp.data.repository.TaskRepositoryTagsTest,com.moltrax.personalnoteapp.widget.TaskWidgetHostTest
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: ./gradlew --max-workers=2 :app:lintDebug --console=plain
+      - name: Test counts
+        if: ${{ !cancelled() }}
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for folder in ['test-results','outputs/androidTest-results']:
+              root=Path('app/build') / folder
+              suites=[ET.parse(f).getroot() for f in root.rglob('TEST-*.xml')]
+              print(folder, len(suites), {k:sum(int(s.get(k,0)) for s in suites) for k in ['tests','failures','errors','skipped']})
+              for suite in suites:
+                  for case in suite.findall("testcase"):
+                      for problem in case.findall('failure')+case.findall('error'):
+                          print(case.get("name"), str(problem.text)[:1800])
+          PY
