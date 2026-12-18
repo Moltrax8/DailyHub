@@ -81,7 +81,8 @@
     <string name="task_recurring_hint">Tamamlanan görevin bitiş tarihi bir sonraki döngüye taşınır.</string>
     <string name="task_past_date_error">Geçmiş bir tarih/saat seçilemez.</string>
     <string name="task_subtasks">Alt görevler</string>
-    <string name="task_remove_subtask">Alt görevi sil</string>
+    <string name="task_remove_subtask">“%1$s” alt görevini sil</string>
+    <string name="task_edit_subtask">Alt görevi yeniden adlandır</string>
     <string name="task_new_subtask">Yeni alt görev</string>
     <string name="task_show_completed_subtasks">Tamamlananları göster (%1$d)</string>
     <string name="task_hide_completed_subtasks">Tamamlananları gizle (%1$d)</string>
@@ -184,7 +185,7 @@
     <string name="focus_not_found_title">Görev bulunamadı</string>
     <string name="focus_not_found_desc">Bu görev silinmiş olabilir. Odaklanmak için başka bir görev seç.</string>
     <string name="task_subtask_delete_title">Bu alt görev kaldırılsın mı?</string>
-    <string name="task_subtask_delete_confirm">Alt görev kaldırılacak. Bu işlem geri alınamaz.</string>
+    <string name="task_subtask_delete_confirm">“%1$s” kaldırılacak. Bu işlem geri alınamaz.</string>
     <string name="calendar_day_desc">%1$s, %2$d görev</string>
     <string name="common_clear">Temizle</string>
     <string name="notif_untitled_task">Görev</string>

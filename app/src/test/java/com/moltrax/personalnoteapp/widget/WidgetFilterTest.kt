@@ -17,6 +17,18 @@ class WidgetFilterTest {
     @Test fun defaultShowsOpenTasks() {
         assertEquals(listOf("a", "b"), WidgetFilter().select(tasks).map { it.id })
     }
+    @Test fun oneChangeHidesOnlyTheCompletedSubtaskEvenForDuplicateTitles() {
+        val a = SubTask(id = "1", title = "Read")
+        val b = SubTask(id = "2", title = a.title)
+        val filter = WidgetFilter(showDone = true, expandSubtasks = true)
+        assertEquals(listOf(a, b), filter.visibleSubtasks(listOf(a, b)))
+        val checked = listOf(a.copy(isDone = true), b)
+        assertEquals(listOf(b), filter.visibleSubtasks(checked))
+        assertEquals(checked, filter.copy(showDoneSubtasks = true).visibleSubtasks(checked))
+        assertTrue(filter.visibleSubtasks(checked.map { it.copy(isDone = true) }).isEmpty())
+        assertEquals(listOf(a), filter.visibleSubtasks(listOf(a)))
+    }
+
     @Test fun pinnedTaskIgnoresListFiltersAndStaysAfterCompletion() {
         assertEquals(listOf(tasks[2]), WidgetFilter(taskId = "c", categoryNames = setOf("missing")).select(tasks))
         assertTrue(WidgetFilter(taskId = "deleted").select(tasks).isEmpty())

@@ -33,7 +33,6 @@ import com.moltrax.personalnoteapp.MainActivity
 import com.moltrax.personalnoteapp.R
 import com.moltrax.personalnoteapp.data.local.preferences.AppPreferences
 import com.moltrax.personalnoteapp.domain.model.Task
-import com.moltrax.personalnoteapp.domain.model.toggledById
 import com.moltrax.personalnoteapp.domain.model.restoringCompletionFrom
 import com.moltrax.personalnoteapp.domain.model.toggledCompletion
 import com.moltrax.personalnoteapp.domain.repository.TaskRepository
@@ -76,6 +75,7 @@ class TaskWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val repository = entryPoint(context).taskRepository()
+        val updates = repository.observeAll()
         val result = try { Result.success(repository.getAll()) } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) { Result.failure(e) }
@@ -94,7 +94,7 @@ class TaskWidget : GlanceAppWidget() {
                 CompositionLocalProvider(LocalWidgetPalette provides if (dark) DarkPalette else LightPalette) {
                 val colors = LocalWidgetPalette.current
                 val narrow = LocalSize.current.width < 240.dp
-                val allTasks by repository.observeAll().collectAsState(initial = result.getOrDefault(emptyList()))
+                val allTasks by updates.collectAsState(initial = result.getOrDefault(emptyList()))
                 val legacyIds = state[SELECTED_TASK_IDS].orEmpty()
                 val visible = if (filter.taskId.isBlank() && legacyIds.isNotEmpty())
                     allTasks.filter { it.id in legacyIds && (filter.showDone || !it.isDone) }
@@ -128,9 +128,12 @@ class TaskWidget : GlanceAppWidget() {
                             Message(localized.getString(if (filter.taskId.isBlank()) R.string.widget_empty else R.string.widget_task_missing))
                         }
                         else visible.forEach { task ->
+                            val isExpanded = task.subtasks.isNotEmpty() && filter.expandSubtasks.xor(task.id in expanded)
                             item {
-                                TaskRow(task, filter.expandSubtasks.xor(task.id in expanded), filter,
-                                    localized.getString(R.string.widget_subtasks_remaining, task.subtaskCount - task.doneSubtaskCount),
+                                TaskRow(task, isExpanded, filter,
+                                    if (task.doneSubtaskCount == task.subtaskCount)
+                                        localized.getString(R.string.widget_subtasks_complete)
+                                    else localized.getString(R.string.widget_subtasks_remaining, task.subtaskCount - task.doneSubtaskCount),
                                     localized.getString(R.string.widget_open_task),
                                     actionStartActivity(Intent(context, MainActivity::class.java).apply {
                                         data = Uri.parse("personalnoteapp://reminder_tap/${Uri.encode(task.id)}")
@@ -138,9 +141,7 @@ class TaskWidget : GlanceAppWidget() {
                                     }))
                             }
                             // Separate lazy rows keep long checklists scrollable rather than clipping one giant card.
-                            if (filter.expandSubtasks.xor(task.id in expanded)) task.subtasks
-                                .filter { !it.isDone || filter.showDoneSubtasks || isSubtaskLingering(task.id, it.id) }
-                                .forEach { sub ->
+                            if (isExpanded) filter.visibleSubtasks(task.subtasks).forEach { sub ->
                                 item {
                                     Row(GlanceModifier.fillMaxWidth().padding(start = 18.dp, bottom = 4.dp)
                                         .background(ColorProvider(colors.card)).cornerRadius(8.dp),
@@ -225,30 +226,6 @@ class TaskWidget : GlanceAppWidget() {
         val UNDO_TASK_JSON = stringPreferencesKey("undo_task_json")
         private val json = Json { ignoreUnknownKeys = true }
 
-        /** How long a just-checked subtask stays visible before it drops off the widget. */
-        const val DONE_SUBTASK_LINGER_MS = 1_200L
-        private val lingeringDone = java.util.concurrent.ConcurrentHashMap<String, Long>()
-
-        private fun lingeringKey(taskId: String, subtaskId: String) = "$taskId/$subtaskId"
-
-        fun markSubtaskLingering(taskId: String, subtaskId: String) {
-            lingeringDone[lingeringKey(taskId, subtaskId)] = System.currentTimeMillis()
-        }
-
-        fun clearSubtaskLingering(taskId: String, subtaskId: String) {
-            lingeringDone.remove(lingeringKey(taskId, subtaskId))
-        }
-
-        fun isSubtaskLingering(taskId: String, subtaskId: String): Boolean {
-            val key = lingeringKey(taskId, subtaskId)
-            val markedAt = lingeringDone[key] ?: return false
-            if (System.currentTimeMillis() - markedAt >= DONE_SUBTASK_LINGER_MS) {
-                lingeringDone.remove(key)
-                return false
-            }
-            return true
-        }
-
         fun entryPoint(context: Context): TaskWidgetEntryPoint = EntryPointAccessors.fromApplication(
             context.applicationContext, TaskWidgetEntryPoint::class.java)
 
@@ -259,16 +236,6 @@ class TaskWidget : GlanceAppWidget() {
             val task = repository.getById(taskId) ?: return null
             repository.upsert(task.toggledCompletion(System.currentTimeMillis()))
             return task
-        }
-
-        /** Flips the subtask and reports whether it just became done. */
-        suspend fun toggleSubtask(context: Context, taskId: String, subtaskId: String): Boolean {
-            val repository = entryPoint(context).taskRepository()
-            val task = repository.getById(taskId) ?: return false
-            val subtask = task.subtasks.firstOrNull { it.id == subtaskId } ?: return false
-            repository.upsert(task.copy(updatedAt = System.currentTimeMillis(),
-                subtasks = task.subtasks.toggledById(subtaskId)))
-            return !subtask.isDone
         }
 
         fun encodeUndo(task: Task): String = json.encodeToString(WidgetUndoSnapshot(task))

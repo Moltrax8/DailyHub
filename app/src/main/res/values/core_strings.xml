@@ -32,5 +32,6 @@
     <string name="widget_mode_task">Seçilen tek görev</string>
     <string name="widget_task_missing">Bu görev silindi. Widget ayarlarından başka bir görev seç.</string>
     <string name="widget_subtasks_remaining">%1$d açık</string>
+    <string name="widget_subtasks_complete">Hepsi tamamlandı</string>
     <string name="widget_open_task">Görevi aç</string>
 </resources>

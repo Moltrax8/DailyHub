@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.moltrax.personalnoteapp.domain.model.SubTask
+import com.moltrax.personalnoteapp.domain.model.Task
 import com.moltrax.personalnoteapp.domain.util.matchesTags
 import com.moltrax.personalnoteapp.domain.util.orderInCategory
 
@@ -80,7 +82,11 @@ data class WidgetFilter(
         }
     }
 
-    fun select(tasks: List<com.moltrax.personalnoteapp.domain.model.Task>): List<com.moltrax.personalnoteapp.domain.model.Task> {
+    /** Always derive visibility from the current task and this widget's own settings. */
+    internal fun visibleSubtasks(items: List<SubTask>): List<SubTask> =
+        if (showDoneSubtasks) items else items.filterNot { it.isDone }
+
+    fun select(tasks: List<Task>): List<Task> {
         // Pinned tasks stay visible when completed so they can be unchecked again.
         if (taskId.isNotBlank()) return tasks.filter { it.id == taskId }
         return tasks.filter { task ->
@@ -91,7 +97,7 @@ data class WidgetFilter(
                 WidgetSort.MANUAL -> if (categoryNames.size == 1) filtered.sortedBy { task ->
                     task.orderInCategory(categoryNames.single()) ?: task.sortOrder
                 } else filtered.sortedBy { it.sortOrder }
-                WidgetSort.DUE_DATE -> filtered.sortedWith(compareBy<com.moltrax.personalnoteapp.domain.model.Task> { it.dueDate ?: Long.MAX_VALUE }.thenBy { it.sortOrder })
+                WidgetSort.DUE_DATE -> filtered.sortedWith(compareBy<Task> { it.dueDate ?: Long.MAX_VALUE }.thenBy { it.sortOrder })
                 WidgetSort.TITLE -> filtered.sortedBy { it.title.lowercase(java.util.Locale.ROOT) }
             }
         }.take(limit.coerceIn(1, MAX_LIMIT))

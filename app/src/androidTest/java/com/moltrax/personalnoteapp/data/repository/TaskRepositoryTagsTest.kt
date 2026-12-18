@@ -7,9 +7,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.moltrax.personalnoteapp.data.local.db.AppDatabase
 import com.moltrax.personalnoteapp.data.local.preferences.AppPreferences
 import com.moltrax.personalnoteapp.data.local.db.entity.toEntity
+import com.moltrax.personalnoteapp.domain.model.SubTask
 import com.moltrax.personalnoteapp.domain.model.Task
 import com.moltrax.personalnoteapp.service.NotificationScheduler
 import com.moltrax.personalnoteapp.service.NotificationService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -48,6 +52,38 @@ class TaskRepositoryTagsTest {
     @After
     fun close() {
         runBlocking { runCatching { db.close() } }
+    }
+
+    @Test
+    fun overlappingSubtaskActionsKeepBothChecksAndTags() = runBlocking {
+        val original = task("parent", 4, setOf("Work", "Home")).copy(
+            notes = "Leave this alone",
+            subtasks = listOf(SubTask(id = "a", title = "Read"), SubTask(id = "b", title = "Read")),
+        )
+        repo.upsert(original)
+        val before = repo.getById("parent")!!
+        listOf("a", "b", "a").map { id ->
+            async(Dispatchers.IO) { repo.changeSubtaskCompletion("parent", id, true) }
+        }.awaitAll()
+        val saved = repo.getById("parent")!!
+        assertEquals(before.copy(updatedAt = saved.updatedAt,
+            subtasks = before.subtasks.map { it.copy(isDone = true) }), saved)
+        repo.changeSubtaskCompletion("parent", "a", false)
+        repo.changeSubtaskCompletion("parent", "a", false)
+        assertEquals(listOf(false, true), repo.getById("parent")!!.subtasks.map { it.isDone })
+        repo.changeSubtaskCompletion("parent", "b", null)
+        assertEquals(original.subtasks, repo.getById("parent")!!.subtasks)
+    }
+
+    @Test
+    fun staleWidgetActionCannotRestoreRemovedItems() = runBlocking {
+        repo.upsert(task("parent", 1))
+        val before = repo.getById("parent")
+        repo.changeSubtaskCompletion("parent", "deleted", true)
+        assertEquals(before, repo.getById("parent"))
+        repo.delete("parent")
+        repo.changeSubtaskCompletion("parent", "deleted", true)
+        assertEquals(null, repo.getById("parent"))
     }
 
     @Test

@@ -113,6 +113,39 @@ class TaskDetailAddFieldsTest {
         }
     }
 
+    @Test fun singleCheckHidesTheRowWithoutASecondTapAndCanBeReversed() {
+        compose.runOnIdle { vm.addSubtask("Pack"); vm.addSubtask("Leave") }
+        compose.onNodeWithContentDescription("Pack").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Pack").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Leave").assertIsOff()
+        compose.onNodeWithText("1/2").assertExists()
+
+        compose.onNodeWithText(local.getString(R.string.task_show_completed_subtasks, 1))
+            .performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Pack").assertIsOn().performClick()
+        compose.onNodeWithText("0/2").assertExists()
+        compose.onNodeWithContentDescription("Pack").assertIsOff().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Pack").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf(true, false), vm.state.value.subtasks.map { it.isDone }) }
+    }
+
+    @Test fun checkingTheOnlyRowKeepsTheAddFieldAndShowCompletedAvailable() {
+        compose.runOnIdle { vm.addSubtask("Only row") }
+        compose.onNodeWithContentDescription("Only row").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Only row").assertDoesNotExist()
+        compose.onNodeWithText("1/1").assertExists()
+        compose.onNodeWithText(local.getString(R.string.task_new_subtask)).assertExists()
+        compose.onNodeWithText(local.getString(R.string.task_show_completed_subtasks, 1))
+            .performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Only row").assertIsOn()
+        compose.onNodeWithText(local.getString(R.string.task_hide_completed_subtasks, 1)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Only row").assertDoesNotExist()
+    }
+
     @Test fun cancelingTimePickerDoesNotSaveTheProvisionalDay() {
         compose.onNodeWithText(local.getString(R.string.task_deadline)).performScrollTo().performClick()
         compose.onNodeWithText(local.getString(R.string.action_ok)).performClick()

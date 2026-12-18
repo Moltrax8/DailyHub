@@ -1,6 +1,13 @@
 package com.moltrax.personalnoteapp.ui.screen.task
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -47,6 +54,7 @@ import com.moltrax.personalnoteapp.ui.components.DhTonalIcon
 import com.moltrax.personalnoteapp.ui.components.DhTopBar
 import com.moltrax.personalnoteapp.ui.navigation.FocusTimer
 import com.moltrax.personalnoteapp.ui.screen.settings.SettingsViewModel
+import com.moltrax.personalnoteapp.ui.theme.DhMotion
 import java.text.SimpleDateFormat
 import com.moltrax.personalnoteapp.domain.util.deadlineMillis
 import com.moltrax.personalnoteapp.domain.util.pickerDate
@@ -58,9 +66,6 @@ import java.time.ZonedDateTime
 import java.time.ZoneId
 import java.util.Calendar
 import java.util.Date
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -476,18 +481,7 @@ fun TaskDetailScreen(
     }
 }
 
-/** How long a just-checked subtask stays visible before it drops off the checklist. */
-private const val DONE_SUBTASK_LINGER_MS = 800L
-
-/**
- * Subtask (checklist) editing content for the subtasks group: progress + counter,
- * editable existing items (check / rename / delete) and a new-item add row at the bottom.
- * Item states live in the ViewModel; edits auto-save.
- *
- * Completed items linger briefly so the checkmark is visibly acknowledged, then hide.
- * Items that were already done when the screen opened are hidden behind the
- * "Show completed" control.
- */
+/** The saved completion flag drives both progress and visibility, including during undo. */
 @Composable
 private fun SubtaskSection(
     subtasks: List<SubTask>,
@@ -504,26 +498,6 @@ private fun SubtaskSection(
         var showDone by rememberSaveable { mutableStateOf(false) }
         var editingId by rememberSaveable { mutableStateOf<String?>(null) }
         var editText by rememberSaveable { mutableStateOf("") }
-        // Ids completed in this session, kept on screen until their hide job fires.
-        var lingeringDone by remember { mutableStateOf(emptySet<String>()) }
-        val hideJobs = remember { mutableMapOf<String, Job>() }
-        val scope = rememberCoroutineScope()
-        DisposableEffect(Unit) { onDispose { hideJobs.values.forEach { it.cancel() } } }
-
-        fun toggle(sub: SubTask) {
-            hideJobs.remove(sub.id)?.cancel()
-            if (sub.isDone) {
-                lingeringDone = lingeringDone - sub.id
-            } else {
-                lingeringDone = lingeringDone + sub.id
-                hideJobs[sub.id] = scope.launch {
-                    delay(DONE_SUBTASK_LINGER_MS)
-                    lingeringDone = lingeringDone - sub.id
-                    hideJobs.remove(sub.id)
-                }
-            }
-            onToggle(sub.id)
-        }
 
         fun commitEdit() {
             val id = editingId ?: return
@@ -539,23 +513,34 @@ private fun SubtaskSection(
 
         val done = subtasks.count { it.isDone }
         if (subtasks.isNotEmpty()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LinearProgressIndicator(
-                    progress = { if (subtasks.isEmpty()) 0f else done.toFloat() / subtasks.size },
-                    modifier = Modifier.weight(1f),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.width(8.dp))
+            val progress by animateFloatAsState(
+                targetValue = done.toFloat() / subtasks.size,
+                animationSpec = tween(DhMotion.enter, easing = DhMotion.ease),
+                label = "Checklist progress",
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(
                     "$done/${subtasks.size}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.primary,
+                )
                 if (done > 0) {
                     TextButton(
-                        onClick = { showDone = !showDone },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp),
+                        onClick = {
+                            if (showDone && subtasks.any { it.id == editingId && it.isDone }) commitEdit()
+                            showDone = !showDone
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier.widthIn(max = 200.dp),
                     ) {
                         Text(
                             stringResource(
@@ -569,61 +554,79 @@ private fun SubtaskSection(
                 }
             }
         }
-        subtasks.filter { !it.isDone || showDone || it.id in lingeringDone }.forEach { sub ->
+        subtasks.forEach { sub ->
             key(sub.id) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (editingId == sub.id) {
-                        val focusRequester = remember { FocusRequester() }
-                        LaunchedEffect(Unit) { focusRequester.requestFocus() }
-                        OutlinedTextField(
-                            value = editText,
-                            onValueChange = { editText = it },
-                            modifier = Modifier.weight(1f).focusRequester(focusRequester),
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = { commitEdit() }),
-                        )
-                        IconButton(
-                            onClick = { commitEdit() },
-                            enabled = editText.isNotBlank(),
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Icon(Icons.Default.Check, contentDescription = stringResource(R.string.action_save),
-                                modifier = Modifier.size(18.dp))
-                        }
-                    } else {
-                        DhCheck(
-                            checked = sub.isDone,
-                            onCheckedChange = { toggle(sub) },
-                            contentDescription = sub.title,
-                        )
-                        Text(
-                            sub.title,
-                            modifier = Modifier.weight(1f).clickable {
-                                startEdit(sub)
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (sub.isDone) MaterialTheme.colorScheme.onSurfaceVariant
-                                    else MaterialTheme.colorScheme.onSurface,
-                            textDecoration = if (sub.isDone) TextDecoration.LineThrough else TextDecoration.None,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        IconButton(onClick = { pendingRemoveId = sub.id }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.task_remove_subtask),
-                                modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                AnimatedVisibility(
+                    visible = showDone || !sub.isDone,
+                    enter = fadeIn(tween(DhMotion.row)) + expandVertically(
+                        tween(DhMotion.row, easing = DhMotion.ease), expandFrom = Alignment.Top,
+                    ),
+                    exit = fadeOut(tween(DhMotion.exit, delayMillis = DhMotion.press)) + shrinkVertically(
+                        tween(DhMotion.exit, delayMillis = DhMotion.press, easing = DhMotion.ease),
+                        shrinkTowards = Alignment.Top,
+                    ),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (editingId == sub.id) {
+                            val focusRequester = remember { FocusRequester() }
+                            LaunchedEffect(Unit) { focusRequester.requestFocus() }
+                            OutlinedTextField(
+                                value = editText,
+                                onValueChange = { editText = it },
+                                modifier = Modifier.weight(1f).focusRequester(focusRequester),
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = { commitEdit() }),
+                            )
+                            IconButton(
+                                onClick = { commitEdit() },
+                                enabled = editText.isNotBlank(),
+                                modifier = Modifier.size(48.dp),
+                            ) {
+                                Icon(Icons.Default.Check, contentDescription = stringResource(R.string.action_save),
+                                    modifier = Modifier.size(18.dp))
+                            }
+                        } else {
+                            DhCheck(
+                                checked = sub.isDone,
+                                onCheckedChange = {
+                                    if (sub.isDone && done == 1) showDone = false
+                                    onToggle(sub.id)
+                                },
+                                contentDescription = sub.title,
+                            )
+                            Text(
+                                sub.title,
+                                modifier = Modifier.weight(1f)
+                                    .clickable(onClickLabel = stringResource(R.string.task_edit_subtask)) { startEdit(sub) }
+                                    .heightIn(min = 48.dp).wrapContentHeight(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (sub.isDone) MaterialTheme.colorScheme.onSurfaceVariant
+                                        else MaterialTheme.colorScheme.onSurface,
+                                textDecoration = if (sub.isDone) TextDecoration.LineThrough else TextDecoration.None,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            IconButton(onClick = { pendingRemoveId = sub.id }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.task_remove_subtask, sub.title),
+                                    modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }
             }
         }
-        if (pendingRemoveId != null) {
+        subtasks.firstOrNull { it.id == pendingRemoveId }?.let { pending ->
             DhConfirmDialog(
                 title = stringResource(R.string.task_subtask_delete_title),
-                message = stringResource(R.string.task_subtask_delete_confirm),
+                message = stringResource(R.string.task_subtask_delete_confirm, pending.title),
                 confirmLabel = stringResource(R.string.action_delete),
-                onConfirm = { val id = pendingRemoveId; pendingRemoveId = null; if (id != null) onRemove(id) },
+                onConfirm = {
+                    pendingRemoveId = null
+                    if (pending.isDone && done == 1) showDone = false
+                    onRemove(pending.id)
+                },
                 onDismiss = { pendingRemoveId = null },
                 dismissLabel = stringResource(R.string.action_cancel),
             )

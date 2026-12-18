@@ -11,6 +11,8 @@ interface TaskRepository {
     fun observeTasksForCategories(names: Set<String>, matchAll: Boolean = false): Flow<List<Task>>
     suspend fun getById(id: String): Task?
     suspend fun upsert(task: Task)
+    /** Apply the state reported by a widget. Older launchers may send just a toggle. */
+    suspend fun changeSubtaskCompletion(taskId: String, subtaskId: String, checked: Boolean?)
     suspend fun delete(id: String)
     suspend fun getAll(): List<Task>
     /** Visible tasks carrying no tag (the "untagged" bucket). */

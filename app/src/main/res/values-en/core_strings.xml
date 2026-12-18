@@ -32,5 +32,6 @@
     <string name="widget_mode_task">One selected task</string>
     <string name="widget_task_missing">This task was deleted. Choose another task in widget settings.</string>
     <string name="widget_subtasks_remaining">%1$d left</string>
+    <string name="widget_subtasks_complete">All done</string>
     <string name="widget_open_task">Open task</string>
 </resources>

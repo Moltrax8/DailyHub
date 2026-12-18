@@ -78,6 +78,23 @@ class TaskRepositoryImpl @Inject constructor(
         scheduler.refresh(task.id) { dao.getById(task.id)?.toDomain() }
     }
 
+    override suspend fun changeSubtaskCompletion(taskId: String, subtaskId: String, checked: Boolean?) {
+        // Two widget actions can overlap. Read and change only the checklist in one
+        // transaction so a late tap cannot overwrite another tap, tags, or a deletion.
+        val changed = db.withTransaction {
+            val task = dao.getById(taskId) ?: return@withTransaction false
+            val sub = task.subtasks.firstOrNull { it.id == subtaskId } ?: return@withTransaction false
+            val next = checked ?: !sub.isDone
+            if (sub.isDone == next) return@withTransaction false
+            dao.upsert(task.copy(
+                subtasks = task.subtasks.map { if (it.id == subtaskId) it.copy(isDone = next) else it },
+                updatedAt = System.currentTimeMillis(),
+            ))
+            true
+        }
+        if (changed) scheduler.refresh(taskId) { dao.getById(taskId)?.toDomain() }
+    }
+
     override suspend fun delete(id: String) {
         db.withTransaction {
             xrefDao.deleteLinksForTask(id)

@@ -81,7 +81,8 @@
     <string name="task_recurring_hint">Completing a recurring task moves its deadline to the next cycle.</string>
     <string name="task_past_date_error">A past date/time cannot be selected.</string>
     <string name="task_subtasks">Subtasks</string>
-    <string name="task_remove_subtask">Remove subtask</string>
+    <string name="task_remove_subtask">Remove subtask “%1$s”</string>
+    <string name="task_edit_subtask">Rename subtask</string>
     <string name="task_new_subtask">New subtask</string>
     <string name="task_show_completed_subtasks">Show completed (%1$d)</string>
     <string name="task_hide_completed_subtasks">Hide completed (%1$d)</string>
@@ -184,7 +185,7 @@
     <string name="focus_not_found_title">Task not found</string>
     <string name="focus_not_found_desc">This task may have been deleted. Pick another task to start a focus session.</string>
     <string name="task_subtask_delete_title">Remove this subtask?</string>
-    <string name="task_subtask_delete_confirm">The subtask will be removed. This cannot be undone.</string>
+    <string name="task_subtask_delete_confirm">“%1$s” will be removed. This cannot be undone.</string>
     <string name="calendar_day_desc">%1$s, %2$d tasks</string>
     <string name="common_clear">Clear</string>
     <string name="notif_untitled_task">Task</string>
