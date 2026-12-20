@@ -108,7 +108,8 @@ fun DhCheck(
                 .background(if (checked) MaterialTheme.colorScheme.primary else Color.Transparent)
                 .border(
                     1.5.dp,
-                    if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    if (checked) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 0.8f else 0.4f),
                     CircleShape,
                 ),
             contentAlignment = Alignment.Center,

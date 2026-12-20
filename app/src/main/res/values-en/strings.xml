@@ -60,6 +60,7 @@
     <string name="task_edit">Edit Task</string>
     <string name="task_title_field">Title</string>
     <string name="task_notes_field">Notes</string>
+    <string name="task_notes_hint">Add details or a link</string>
     <string name="task_deadline">Due date and time</string>
     <string name="task_deadline_unset">Not set</string>
     <string name="task_remove_deadline">Remove due date</string>

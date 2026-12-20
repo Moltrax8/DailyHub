@@ -400,7 +400,7 @@ fun TaskDetailScreen(
                 OutlinedTextField(
                     value = state.notes,
                     onValueChange = { vm.update { copy(notes = it) } },
-                    label = { Text(stringResource(R.string.task_notes_field)) },
+                    label = { Text(stringResource(R.string.task_notes_hint)) },
                     modifier = Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 120.dp),
                     maxLines = 5,
                     shape = MaterialTheme.shapes.small,
@@ -556,6 +556,7 @@ private fun SubtaskSection(
                 progress = { progress },
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
             )
         }
         subtasks.forEach { sub ->
