@@ -60,6 +60,7 @@
     <string name="task_edit">Görevi düzenle</string>
     <string name="task_title_field">Başlık</string>
     <string name="task_notes_field">Notlar</string>
+    <string name="task_notes_hint">Ayrıntı veya bağlantı ekle</string>
     <string name="task_deadline">Bitiş tarihi ve saati</string>
     <string name="task_deadline_unset">Belirlenmedi</string>
     <string name="task_remove_deadline">Bitiş tarihini kaldır</string>

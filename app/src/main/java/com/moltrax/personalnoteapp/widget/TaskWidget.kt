@@ -62,6 +62,11 @@ private val DarkPalette = WidgetPalette(Color(0xFF111318), Color(0xFF20242E), Co
 private val LightPalette = WidgetPalette(Color(0xFFF2F4F9), Color.White, Color(0xFFE3E8F2), Color(0xFF192131), Color(0xFF526078), Color(0xFF315BB5))
 private val LocalWidgetPalette = staticCompositionLocalOf { DarkPalette }
 
+private fun WidgetPalette.checkColors() = CheckboxDefaults.colors(
+    checkedColor = ColorProvider(accent),
+    uncheckedColor = ColorProvider(secondary),
+)
+
 class TaskWidget : GlanceAppWidget() {
     override val stateDefinition = PreferencesGlanceStateDefinition
     override val sizeMode = SizeMode.Exact
@@ -147,11 +152,11 @@ class TaskWidget : GlanceAppWidget() {
                             // Separate lazy rows keep long checklists scrollable rather than clipping one giant card.
                             if (isExpanded) filter.visibleSubtasks(task.subtasks).forEach { sub ->
                                 item {
-                                    Row(GlanceModifier.fillMaxWidth().padding(start = 18.dp, bottom = 4.dp)
-                                        .background(ColorProvider(colors.card)).cornerRadius(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
+                                    Box(GlanceModifier.fillMaxWidth().padding(start = 12.dp, top = 4.dp)) {
                                         CheckBox(checked = sub.isDone, text = sub.title,
-                                            modifier = GlanceModifier.fillMaxWidth().padding(vertical = 8.dp),
+                                            colors = colors.checkColors(),
+                                            modifier = GlanceModifier.fillMaxWidth().cornerRadius(10.dp)
+                                                .background(ColorProvider(colors.card)).padding(start = 6.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                                             maxLines = if (filter.compact) 1 else 3,
                                             style = TextStyle(color = ColorProvider(if (sub.isDone) colors.secondary else colors.text), fontSize = 13.sp,
                                                 textDecoration = if (sub.isDone) TextDecoration.LineThrough else TextDecoration.None),
@@ -186,6 +191,7 @@ class TaskWidget : GlanceAppWidget() {
         Column(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp).cornerRadius(14.dp).background(ColorProvider(colors.card))) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 CheckBox(checked = task.isDone,
+                    colors = colors.checkColors(),
                     modifier = GlanceModifier.size(48.dp).semantics { contentDescription = task.title },
                     onCheckedChange = actionRunCallback<CompleteTaskAction>(
                     actionParametersOf(CompleteTaskAction.taskIdKey to task.id)))
@@ -202,11 +208,11 @@ class TaskWidget : GlanceAppWidget() {
                                 style = TextStyle(color = ColorProvider(colors.accent), fontSize = 12.sp))
                             if (!narrow) Text(remaining, maxLines = 1,
                                 modifier = GlanceModifier.defaultWeight().padding(start = 6.dp),
-                                style = TextStyle(color = ColorProvider(colors.secondary), fontSize = 12.sp))
+                                    style = TextStyle(color = ColorProvider(colors.secondary), fontSize = 12.sp))
                             Image(
                                 provider = ImageProvider(if (expanded) R.drawable.ic_widget_collapse else R.drawable.ic_widget_expand),
                                 contentDescription = if (narrow) remaining else null,
-                                modifier = GlanceModifier.size(18.dp),
+                                modifier = GlanceModifier.size(22.dp).padding(start = 4.dp),
                                 colorFilter = ColorFilter.tint(ColorProvider(colors.secondary)),
                             )
                         }
