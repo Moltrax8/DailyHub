@@ -20,13 +20,18 @@ class ToggleSubtaskAction : ActionCallback {
     ) {
         val taskId = parameters[taskIdKey] ?: return
         val subtaskId = parameters[subtaskIdKey] ?: return
+        // Tie each tap to the row the user actually saw. A redelivered action
+        // must not invert the saved state a second time. Older widgets still
+        // supply the platform toggle value, or just the two IDs.
+        val desired = parameters[targetCheckedKey] ?: parameters[ToggleableStateKey]
         TaskWidget.entryPoint(context).taskRepository()
-            .changeSubtaskCompletion(taskId, subtaskId, parameters[ToggleableStateKey])
+            .changeSubtaskCompletion(taskId, subtaskId, desired)
         TaskWidget.requestUpdate(context)
     }
 
     companion object {
         val taskIdKey = ActionParameters.Key<String>("task_id")
         val subtaskIdKey = ActionParameters.Key<String>("subtask_id")
+        val targetCheckedKey = ActionParameters.Key<Boolean>("target_checked")
     }
 }

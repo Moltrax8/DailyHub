@@ -163,6 +163,7 @@ class TaskWidget : GlanceAppWidget() {
                                                 textDecoration = if (sub.isDone) TextDecoration.LineThrough else TextDecoration.None),
                                             onCheckedChange = actionRunCallback<ToggleSubtaskAction>(actionParametersOf(
                                                 ToggleSubtaskAction.taskIdKey to task.id,
+                                                ToggleSubtaskAction.targetCheckedKey to !sub.isDone,
                                                 ToggleSubtaskAction.subtaskIdKey to sub.id)))
                                     }
                                 }

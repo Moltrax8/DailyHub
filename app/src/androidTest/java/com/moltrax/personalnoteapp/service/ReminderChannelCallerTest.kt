@@ -114,7 +114,10 @@ class ReminderChannelCallerTest {
 
     private fun deliverReminder() {
         val completed = CountDownLatch(1)
+        // Exercise the receiver's own time budget without waiting in the
+        // background broadcast queue behind unrelated emulator startup work.
         val intent = Intent(context, NotificationBroadcastReceiver::class.java)
+            .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
             .putExtra("task_id", taskId).putExtra("task_title", "Channel regression test").putExtra("reminder_minutes", 0)
         context.sendOrderedBroadcast(intent, null, object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) { completed.countDown() }
