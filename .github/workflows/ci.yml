@@ -32,14 +32,25 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_5
-          ram-size: 2048M
+          ram-size: 3072M
+          cores: 2
           disable-animations: false
           script: |
-            adb shell wm size 1000x2000
-            adb shell wm density 427
+            adb shell wm size
+            adb shell wm density
+            adb shell input keyevent 82
             adb shell mkdir -p /sdcard/dailyhub-review
-            ./gradlew --max-workers=2 :app:connectedDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.class=com.moltrax.personalnoteapp.ui.screen.task.TaskDetailAddFieldsTest,com.moltrax.personalnoteapp.data.repository.TaskRepositoryTagsTest,com.moltrax.personalnoteapp.widget.TaskWidgetHostTest || touch emulator-failed
-            adb logcat -d -s GlanceAppWidget:E GlanceAppWidgetReceiver:E AppWidgetHostView:E AndroidRuntime:E | tail -n 65
+            ./gradlew --max-workers=2 :app:connectedDebugAndroidTest --console=plain || touch emulator-failed
+            cp -R app/build/outputs/androidTest-results run-portrait
+            adb shell settings put system accelerometer_rotation 0
+            adb shell settings put system user_rotation 1
+            adb shell settings put global animator_duration_scale 0
+            adb shell settings put global transition_animation_scale 0
+            adb shell settings put global window_animation_scale 0
+            adb shell mkdir -p /sdcard/dailyhub-review/portrait
+            adb shell 'mv /sdcard/dailyhub-review/*.png /sdcard/dailyhub-review/portrait/' || true
+            ./gradlew --max-workers=2 :app:connectedDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.class=com.moltrax.personalnoteapp.ui.screen.task.TaskDetailAddFieldsTest,com.moltrax.personalnoteapp.ui.MotionControlsUiTest || touch emulator-failed
+            adb logcat -d -s GlanceAppWidget:E GlanceAppWidgetReceiver:E AppWidgetHostView:E AndroidRuntime:E ActivityManager:E | tail -n 70
             adb pull /sdcard/dailyhub-review ./dailyhub-review
             test ! -f emulator-failed
       - name: Save synthetic emulator screens
@@ -47,7 +58,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: dailyhub-review
-          path: dailyhub-review/*.png
+          path: dailyhub-review/**/*.png
           retention-days: 2
           if-no-files-found: warn
       - name: Lint
@@ -59,8 +70,8 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          for folder in ['test-results','outputs/androidTest-results']:
-              root=Path('app/build') / folder
+          for folder in ['test-results','outputs/androidTest-results','run-portrait']:
+              root=Path(folder) if folder == 'run-portrait' else Path('app/build') / folder
               suites=[ET.parse(f).getroot() for f in root.rglob('TEST-*.xml')]
               print(folder, len(suites), {k:sum(int(s.get(k,0)) for s in suites) for k in ['tests','failures','errors','skipped']})
               for suite in suites:
