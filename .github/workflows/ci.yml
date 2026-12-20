@@ -9,46 +9,205 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 29a7a856dcd997ea24641d7b474069e7269bf6d8
-          persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-          cache: gradle
-      - name: Build optimized release without transferring signing keys
+      - name: Verify both signed APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "29a7a856dcd997ea24641d7b474069e7269bf6d8"
-          test ! -e release.jks
-          cat > "$RUNNER_TEMP/unsigned.gradle" <<'GRADLE'
-          gradle.beforeProject { p ->
-              p.pluginManager.withPlugin("com.android.application") {
-                  p.extensions.getByName("androidComponents").finalizeDsl { extension ->
-                      extension.buildTypes.getByName("release").signingConfig = null
-                  }
-              }
-          }
-          GRADLE
-          ./gradlew -I "$RUNNER_TEMP/unsigned.gradle" --max-workers=2 :app:assembleRelease :app:lintVitalRelease --console=plain
-          git diff --exit-code -- app/src/main app/build.gradle.kts
-          shopt -s nullglob
-          files=(app/build/outputs/apk/release/*.apk)
-          test "${#files[@]}" -eq 1
-          mkdir out
-          cp "${files[0]}" out/unsigned.apk
-          tools="$ANDROID_HOME/build-tools/35.0.0"
-          "$tools/aapt2" dump badging out/unsigned.apk > /tmp/badging
-          grep -E "^package: name='com.moltrax.personalnoteapp' versionCode='10401' versionName='1.4.1'" /tmp/badging
-          ! grep -q 'application-debuggable' /tmp/badging || exit 1
-          "$tools/zipalign" -c -P 16 4 out/unsigned.apk
-          (cd out && sha256sum unsigned.apk | tee unsigned.sha256)
-      - name: Export unsigned release
+          gh api -H "Accept: application/octet-stream" repos/Moltrax8/DailyHub/releases/assets/910467894 > new.apk
+          echo "250caf10f51a7756b8d70e8dc8da5869e197e47dc11b2153de8d191dae6a9b32  new.apk" | sha256sum --check --strict
+          curl --proto '=https' -fsSL --retry 3 -o old.apk 'https://github.com/Moltrax8/DailyHub/releases/download/v1.4.0/DailyHub-v1.4.0.apk'
+          echo "6479a9774c63e503af4d77e4efe90a0e379238bc30dd6e9316d0bee4b4dbb7ec  old.apk" | sha256sum --check --strict
+          tool=$ANDROID_HOME/build-tools/35.0.0/apksigner
+          for apk in old new; do
+            "$tool" verify --verbose --print-certs "$apk.apk" > "$apk.verification"
+            grep -E '^Signer #1 certificate SHA-256 digest: [0-9a-fA-F]{64}$' "$apk.verification" > "$apk.digest"
+          done
+          cmp old.digest new.digest
+          echo "release-check verified original publisher for both builds"
+      - name: Set up isolated emulator and UI assertions
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          cat > upgrade.py <<'PY'
+          import os, re, sys, time, subprocess as sp, xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          pkg="com.moltrax.personalnoteapp"
+          title="UpgradeSample"
+          field=("New subtask","Yeni alt görev")
+          add=("Add subtask","Alt görev ekle")
+          save=("Save","Kaydet")
+          show=("Show completed (1)","Tamamlananları göster (1)")
+          home=("New task","Yeni görev")
+          travel=["Passport","Charger"]
+          Path("review").mkdir(exist_ok=True)
+          def mark(text):
+              print("release-check",text,flush=True)
+          def adb(*args,timeout=55):
+              return sp.check_output(["adb",*map(str,args)],timeout=timeout).decode(errors='replace').strip()
+          def sh(*args):
+              return adb("shell",*args)
+          def capture(name):
+              Path(f"review/{name}.png").write_bytes(sp.check_output(["adb","exec-out","screencap","-p"],timeout=15))
+              try:
+                  Path(f"review/{name}.xml").write_text(sh("cat","/sdcard/current.xml"))
+              except Exception: pass
+          def bounds(n):
+              return list(map(int,re.findall(r"\d+",n.get("bounds",""))))
+          def nodes():
+              for _ in range(4):
+                  try:
+                      sh("rm","-f","/sdcard/current.xml")
+                      sh("uiautomator","dump","/sdcard/current.xml")
+                      return [n.attrib for n in ET.fromstring(sh("cat","/sdcard/current.xml")).iter("node") if n.get("package")==pkg]
+                  except Exception:time.sleep(.7)
+              raise RuntimeError("view tree unavailable")
+          def pick(ns,labels,kind=None):
+              if isinstance(labels,str):labels=(labels,)
+              for n in ns:
+                  if kind and kind not in n.get('class',''):continue
+                  if labels and not any(v in labels for v in (n.get("text"),n.get("content-desc"))):continue
+                  b=bounds(n)
+                  if len(b)==4 and b[3]-b[1]>4 and b[2]-b[0]>4:return n
+          def wait_for(pred,what,retries=5):
+              for _ in range(retries):
+                  ns=nodes()
+                  if pred(ns):return ns
+                  time.sleep(.5)
+              raise RuntimeError("missing "+what)
+          def wait_label(labels):
+              return wait_for(lambda ns:pick(ns,labels),str(labels))
+          def tap(n):
+              if not n:raise RuntimeError("tap target absent")
+              x,y,x2,y2=bounds(n)
+              sh("input","tap",(x+x2)//2,(y+y2)//2)
+              time.sleep(.47)
+          def type_text(s):
+              sh("input","text",s)
+              time.sleep(.35)
+              info=sh("dumpsys","input_method")
+              if re.search(r'(mInputShown|mIsInputViewShown)=true\b',info):
+                  sh("input","keyevent","KEYCODE_BACK")
+                  time.sleep(.55)
+          def at_bottom(look=field):
+              for i in range(5):
+                  ns=nodes()
+                  item=pick(ns,look)
+                  if item and bounds(item)[3] < H*.91:return ns
+                  sh("input","swipe",int(W*.60),int(H*.80),int(W*.60),int(H*.18),390)
+                  time.sleep(.45)
+              ns=nodes()
+              if not pick(ns,look): raise RuntimeError("checklist not visible")
+              return ns
+          def start():
+              out=sh("am","start","-W","-n",pkg+"/.MainActivity")
+              if "Error:" in out:raise RuntimeError("app launch failed")
+              wait_label(home)
+          def installed(ver):
+              details=sh("dumpsys","package",pkg)
+              assert "versionCode="+ver+" " in details,"incorrect installed version"
+              return re.search(r"firstInstallTime=([^\r\n]+)",details).group(1)
+          def open_task():
+              ns=wait_label(title)
+              cards=[n for n in ns if n.get("text")==title and n.get("checkable")!="true" and bounds(n)[3]>bounds(n)[1]]
+              if cards:tap(cards[0])
+              else:
+                  n=pick(ns,title)
+                  x,y,x2,y2=bounds(n)
+                  sh("input","tap",W//2,(y+y2)//2)
+                  time.sleep(.5)
+              wait_label(save)
+              return at_bottom()
+          def check(ns,label):
+              n=next((n for n in ns if n.get("content-desc")==label and (n.get("checkable")=="true" or n.get("clickable")=="true")),None)
+              if not n:raise RuntimeError("no checkbox for "+label)
+              tap(n)
+          def has_one(ns):return not pick(ns,travel[0]) and pick(ns,travel[1]) and pick(ns,show)
+          try:
+              adb("wait-for-device")
+              W,H=map(int,re.findall(r"(\d+)x(\d+)",sh("wm","size"))[-1])
+              sh("settings","put","secure","show_ime_with_hard_keyboard","0")
+              sh("input","keyevent","KEYCODE_WAKEUP")
+              sh("wm","dismiss-keyguard")
+              assert "Success" in adb("install","-g","old.apk",timeout=100)
+              first=installed("10400")
+              start()
+              mark("official version 1.4.0 opened")
+              tap(pick(wait_label(home),home))
+              ns=wait_label(save)
+              tap(pick(ns,None,"EditText") or pick(ns,("What needs to be done?","Ne yapılması gerekiyor?")))
+              type_text(title)
+              wait_label(title)
+              for s in travel:
+                  ns=at_bottom()
+                  edits=[n for n in ns if 'EditText' in n.get("class","") and bounds(n)[3]-bounds(n)[1]>35]
+                  tap(max(edits,key=lambda n:bounds(n)[1]) if edits else pick(ns,field))
+                  type_text(s)
+                  ns=at_bottom(add)
+                  tap(pick(ns,add))
+                  wait_label(s)
+              ns=at_bottom()
+              assert all(pick(ns,s) for s in travel)
+              capture("before-upgrade")
+              tap(pick(ns,save))
+              wait_label(home)
+              wait_label(title)
+              mark("saved a task with two subtasks in 1.4.0")
+              sh("am","force-stop",pkg)
+              assert "Success" in adb("install","-r","-g","new.apk",timeout=100)
+              assert first==installed("10401"),"installation unexpectedly replaced"
+              start()
+              ns=open_task()
+              assert all(pick(ns,s) for s in travel),"saved subtasks missing after update"
+              mark("signed in-place update to 1.4.1 retained the task and both subtasks")
+              capture("after-upgrade")
+              check(ns,travel[0])
+              ns=wait_for(has_one,"one remaining row and Show completed")
+              capture("first-check")
+              mark("single checkbox tap hid the first row with no additional input")
+              tap(pick(ns,save))
+              wait_label(home)
+              sh("am","force-stop",pkg)
+              start()
+              ns=open_task()
+              assert has_one(ns),"completion did not survive a relaunch"
+              tap(pick(ns,show))
+              ns=wait_label(travel[0])
+              assert any(n.get("content-desc")==travel[0] and n.get("checked")=="true" for n in ns)
+              check(ns,travel[0])
+              ns=wait_for(lambda v: all(pick(v,s) for s in travel) and not pick(v,show),"both subtasks reopened")
+              capture("reopened")
+              mark("completion persisted on cold start and could be undone")
+              errors=adb("logcat","-b","crash","-d")
+              assert pkg not in errors,"crash buffer contains DailyHub"
+              mark("signed APK upgrade and lifecycle verification passed")
+          except Exception:
+              try:
+                  capture("failure")
+                  ns=nodes()
+                  print("release-check visible",[(n.get("text","")[:30],n.get("content-desc","")[:28],n.get("class","").split(".")[-1],n.get("bounds","")) for n in ns if n.get('text') or n.get('content-desc') or 'EditText' in n.get('class','')][-22:])
+                  print("release-check window",next((s for s in sh("dumpsys","window").splitlines() if "mCurrentFocus=" in s),""))
+              except Exception:pass
+              raise
+          PY
+      - name: Install the production version, create data, upgrade and test
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          ram-size: 3072M
+          cores: 2
+          disable-animations: false
+          script: python3 upgrade.py
+      - name: Preserve the synthetic test screens
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: unsigned-141
-          path: out/
-          if-no-files-found: error
-          retention-days: 1
+          name: release-upgrade-review
+          path: review/
+          if-no-files-found: ignore
+          retention-days: 2
