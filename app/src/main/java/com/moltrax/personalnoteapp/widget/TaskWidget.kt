@@ -62,6 +62,7 @@ private val DarkPalette = WidgetPalette(Color(0xFF111318), Color(0xFF20242E), Co
 private val LightPalette = WidgetPalette(Color(0xFFF2F4F9), Color.White, Color(0xFFE3E8F2), Color(0xFF192131), Color(0xFF526078), Color(0xFF315BB5))
 private val LocalWidgetPalette = staticCompositionLocalOf { DarkPalette }
 
+@Composable
 private fun WidgetPalette.checkColors() = CheckboxDefaults.colors(
     checkedColor = ColorProvider(accent),
     uncheckedColor = ColorProvider(secondary),
