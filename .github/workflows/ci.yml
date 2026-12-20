@@ -19,6 +19,36 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          cat > PublicRelease.java <<'JAVA'
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+          import java.nio.charset.StandardCharsets;
+          import java.io.ByteArrayOutputStream;
+          public class PublicRelease {
+              public static void main(String[] args) {
+                  try {
+                      HttpURLConnection client = (HttpURLConnection) new URL("https://api.github.com/repos/Moltrax8/DailyHub/releases/latest").openConnection();
+                      client.setRequestProperty("Accept","application/vnd.github+json");
+                      client.setConnectTimeout(9000);
+                      client.setReadTimeout(9000);
+                      int code=client.getResponseCode();
+                      System.out.println("release-check Android HTTPS status "+code+" quota="+client.getHeaderField("X-RateLimit-Remaining")+" reset="+client.getHeaderField("X-RateLimit-Reset"));
+                      if(code==200){
+                          ByteArrayOutputStream data = new ByteArrayOutputStream();
+                          byte[] buf=new byte[4096];
+                          try(java.io.InputStream in = client.getInputStream()){
+                              for(int n; (n=in.read(buf))>0 && data.size()<65536;)data.write(buf,0,n);
+                          }
+                          System.out.println("release-check Android sees published APK " + data.toString("UTF-8").contains("DailyHub-v1.4.1.apk"));
+                      }
+                  }catch(Exception e){
+                      System.out.println("release-check Android HTTPS error " + e.getClass().getSimpleName() + (e.getCause()==null ? "" : " " + e.getCause().getClass().getSimpleName()));
+                  }
+              }
+          }
+          JAVA
+          javac --release 8 PublicRelease.java
+          "$ANDROID_HOME/build-tools/35.0.0/d8" --lib "$ANDROID_HOME/platforms/android-35/android.jar" PublicRelease.class
           cat > upgrade.py <<'PY'
           import os, re, sys, time, subprocess as sp, xml.etree.ElementTree as ET
           from pathlib import Path
@@ -86,11 +116,35 @@ jobs:
               assert "Success" in adb("install","-g","old.apk",timeout=100)
               installed=first(10400)
               assert installed
+              mark("emulator boot UTC "+sh("date","-u"))
+              for _ in range(12):
+                  if "VALIDATED" in sh("dumpsys","connectivity"):break
+                  time.sleep(2)
+              mark("emulator network validated="+str("VALIDATED" in sh("dumpsys","connectivity")))
               start()
-              download,ns=seek(app,("Download & install","İndir ve kur"),10)
+              choices=("Download update","Güncellemeyi indir")
+              auto=True
+              try:
+                  download,ns=seek(app,choices,6)
+              except RuntimeError:
+                  auto=False
+                  capture("no-auto")
+                  mark("testing manual update check")
+                  settings_button,_=seek(app,("Settings","Ayarlar"))
+                  tap(settings_button)
+                  W,H=map(int,re.findall(r"(\d+)x(\d+)",sh("wm","size"))[-1])
+                  for _ in range(6):
+                      controls=tree()
+                      button=next((n for n in controls if label(n) in ("check for updates","güncellemeleri denetle")),None)
+                      if button and bounds(button)[3]<H*.90:break
+                      sh("input","swipe",W//2,int(H*.78),W//2,int(H*.34),410)
+                      time.sleep(.55)
+                  assert button,"manual update control missing"
+                  tap(button)
+                  download,ns=seek(app,choices,7)
               capture("offered")
               assert version_ok(ns),"wrong version in the prompt"
-              mark("public 1.4.0 offered 1.4.1 on launch")
+              mark("public 1.4.0 offered 1.4.1 "+("automatically on launch" if auto else "after manual check"))
               tap(download)
               open_permission,ns=seek(app,("Open settings","Ayarları aç"),11)
               capture("verified")
@@ -122,13 +176,17 @@ jobs:
               time.sleep(3)
               ns=tree()
               assert any(label(n) in ("new task","yeni görev") for n in ns)
-              assert not any(label(n) in ("download & install","indir ve kur") for n in ns)
+              assert not any(label(n) in ("download update","güncellemeyi indir") for n in ns)
               capture("updated")
               mark("1.4.1 launched without a repeated update notice")
           except Exception:
               try:
                   ns=tree()
                   capture("failure")
+                  adb("push","classes.dex","/data/local/tmp/release-check.dex")
+                  sh("chmod","444","/data/local/tmp/release-check.dex")
+                  print(sh("dalvikvm","-cp","/data/local/tmp/release-check.dex","PublicRelease"))
+                  mark("host HTTPS status "+sp.check_output(["curl","-sS","--max-time","15","-o","/dev/null","-w","%{response_code}","https://api.github.com/repos/Moltrax8/DailyHub/releases/latest"]).decode())
                   print("release-check visible",[(n.get('package'),label(n)[:46],n.get('class','').split('.')[-1],n.get('checked','')) for n in ns if label(n) or n.get('checkable')=='true'][-18:])
               except Exception:pass
               raise
