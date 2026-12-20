@@ -34,7 +34,21 @@ jobs:
           profile: pixel_5
           ram-size: 2048M
           disable-animations: false
-          script: ./gradlew --max-workers=2 :app:connectedDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.class=com.moltrax.personalnoteapp.ui.screen.task.TaskDetailAddFieldsTest,com.moltrax.personalnoteapp.data.repository.TaskRepositoryTagsTest,com.moltrax.personalnoteapp.widget.TaskWidgetHostTest
+          script: |
+            adb shell wm size 1000x2000
+            adb shell wm density 427
+            adb shell mkdir -p /sdcard/dailyhub-review
+            ./gradlew --max-workers=2 :app:connectedDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.class=com.moltrax.personalnoteapp.ui.screen.task.TaskDetailAddFieldsTest,com.moltrax.personalnoteapp.data.repository.TaskRepositoryTagsTest,com.moltrax.personalnoteapp.widget.TaskWidgetHostTest || touch emulator-failed
+            adb pull /sdcard/dailyhub-review ./dailyhub-review
+            test ! -f emulator-failed
+      - name: Save synthetic emulator screens
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dailyhub-review
+          path: dailyhub-review/*.png
+          retention-days: 2
+          if-no-files-found: warn
       - name: Lint
         if: ${{ !cancelled() }}
         run: ./gradlew --max-workers=2 :app:lintDebug --console=plain

@@ -48,6 +48,9 @@ class TaskDetailAddFieldsTest {
     private lateinit var db: AppDatabase
     private lateinit var vm: TaskDetailViewModel
     private lateinit var settings: SettingsViewModel
+    private val theme = androidx.compose.runtime.mutableStateOf("light")
+    private val font = androidx.compose.runtime.mutableFloatStateOf(1f)
+    private val lang = androidx.compose.runtime.mutableStateOf("en")
 
     @Before fun showActualDetailScreen() {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
@@ -60,9 +63,11 @@ class TaskDetailAddFieldsTest {
             settings = SettingsViewModel(prefs, context, tasks, service, UpdateRepository(OkHttpClient(), prefs))
         }
         compose.setContent {
-            CompositionLocalProvider(LocalContext provides local,
-                LocalConfiguration provides localizedConfiguration(context.resources.configuration, "en")) {
-                AppTheme { TaskDetailScreen(rememberNavController(), "new", vm, settings) }
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(LocalContext provides context.localizedFor(lang.value),
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, font.floatValue),
+                LocalConfiguration provides localizedConfiguration(context.resources.configuration, lang.value)) {
+                AppTheme(theme.value) { TaskDetailScreen(rememberNavController(), "new", vm, settings) }
             }
         }
     }
@@ -73,6 +78,38 @@ class TaskDetailAddFieldsTest {
             settings.viewModelScope.coroutineContext[Job]?.cancelAndJoin()
         }
         db.close()
+    }
+
+    private fun capture(name: String) {
+        val ui = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+        android.os.SystemClock.sleep(450)
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            ui.executeShellCommand("screencap -p /sdcard/dailyhub-review/$name.png")
+        ).use { it.readBytes() }
+    }
+
+    @Test fun previewChecklistAtPhoneWidth() {
+        compose.runOnIdle {
+            vm.addSubtask("Book train tickets")
+            vm.addSubtask("Print boarding passes")
+            vm.addSubtask("Pack charger and headphones")
+            vm.addSubtask("Check in")
+        }
+        compose.onNodeWithContentDescription("Print boarding passes").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(local.getString(R.string.task_new_subtask)).performScrollTo()
+        compose.waitForIdle()
+        capture("task-light")
+        compose.runOnIdle { theme.value = "dark"; font.floatValue = 1.5f; lang.value = "tr" }
+        val tr = context.localizedFor("tr")
+        compose.onNodeWithText(tr.getString(R.string.task_new_subtask)).performScrollTo()
+        compose.waitForIdle()
+        capture("task-dark-turkish")
+        compose.onNodeWithText(tr.getString(R.string.task_show_completed_subtasks, 1))
+            .performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Print boarding passes").assertIsOn()
+        compose.waitForIdle()
+        capture("task-expanded")
     }
 
     @Test fun categorySubmissionTrimsSelectsAndClosesOnlyTheCategoryForm() {

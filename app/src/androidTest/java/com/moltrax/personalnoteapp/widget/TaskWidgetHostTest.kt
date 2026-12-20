@@ -28,6 +28,14 @@ import org.junit.runner.RunWith
 /** Only executed on a disposable CI AVD, which grants this test package widget hosting. */
 @RunWith(AndroidJUnit4::class)
 class TaskWidgetHostTest {
+    private fun capture(name: String) {
+        val ui = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+        android.os.SystemClock.sleep(450)
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            ui.executeShellCommand("screencap -p /sdcard/dailyhub-review/$name.png")
+        ).use { it.readBytes() }
+    }
+
     @Test fun oneTapRemovesTheRowInTheSameHost() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
@@ -56,7 +64,12 @@ class TaskWidgetHostTest {
                 scenario.onActivity {
                     host.startListening()
                     view = host.createView(it, id, manager.getAppWidgetInfo(id))
-                    it.setContentView(view)
+                    val box = android.widget.FrameLayout(it)
+                    val dp = it.resources.displayMetrics.density
+                    box.setBackgroundColor(android.graphics.Color.rgb(112, 124, 151))
+                    box.addView(view, android.widget.FrameLayout.LayoutParams(
+                        (345 * dp).toInt(), (420 * dp).toInt(), android.view.Gravity.CENTER))
+                    it.setContentView(box)
                 }
                 fun waitForRows(condition: (List<String>) -> Boolean) {
                     val end = SystemClock.uptimeMillis() + 15000
@@ -71,19 +84,22 @@ class TaskWidgetHostTest {
                     error("Timed out with widget rows $texts")
                 }
                 val glance = glances.getGlanceIdBy(id)
-                fun configure(showDone: Boolean) = runBlocking {
+                fun configure(showDone: Boolean, theme: WidgetTheme = WidgetTheme.DARK) = runBlocking {
                     updateAppWidgetState(context, glance) { prefs ->
                         WidgetFilter.save(prefs, WidgetFilter(
                             taskId = task.id, expandSubtasks = true, showDoneSubtasks = showDone,
+                            theme = theme, title = if (theme == WidgetTheme.LIGHT) "Weekend" else "Travel",
                         ))
                     }
                     TaskWidget().update(context, glance)
                 }
                 configure(false)
                 waitForRows { "Keys" in it && "Map" in it && "0/2" in it }
+                capture("widget-dark")
                 onView(withText("Keys")).perform(click())
                 // Don't request another refresh or perform any action before the host updates.
                 waitForRows { "Keys" !in it && "Map" in it && "1/2" in it }
+                capture("widget-first-check")
                 assertEquals(listOf(true, false), runBlocking {
                     repo.getById(task.id)!!.subtasks.map { it.isDone }
                 })
@@ -93,6 +109,19 @@ class TaskWidgetHostTest {
                 waitForRows { "Keys" in it && "Map" in it && "2/2" in it }
                 onView(withText("Keys")).perform(click())
                 waitForRows { "Keys" in it && "Map" in it && "1/2" in it }
+                configure(true, WidgetTheme.LIGHT)
+                waitForRows { "Weekend" in it && "Keys" in it && "1/2" in it }
+                capture("widget-light")
+                val narrow = Bundle(options).apply {
+                    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 195)
+                    putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 195)
+                }
+                scenario.onActivity {
+                    view.layoutParams = view.layoutParams.apply { width = (200 * it.resources.displayMetrics.density).toInt() }
+                    view.updateAppWidgetOptions(narrow)
+                }
+                SystemClock.sleep(1300)
+                capture("widget-narrow")
             }
         } finally {
             host.stopListening()
