@@ -39,6 +39,7 @@ jobs:
             adb shell wm density 427
             adb shell mkdir -p /sdcard/dailyhub-review
             ./gradlew --max-workers=2 :app:connectedDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.class=com.moltrax.personalnoteapp.ui.screen.task.TaskDetailAddFieldsTest,com.moltrax.personalnoteapp.data.repository.TaskRepositoryTagsTest,com.moltrax.personalnoteapp.widget.TaskWidgetHostTest || touch emulator-failed
+            adb logcat -d -s GlanceAppWidget:E GlanceAppWidgetReceiver:E AppWidgetHostView:E AndroidRuntime:E | tail -n 65
             adb pull /sdcard/dailyhub-review ./dailyhub-review
             test ! -f emulator-failed
       - name: Save synthetic emulator screens

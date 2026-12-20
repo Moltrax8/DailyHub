@@ -81,7 +81,15 @@ class TaskWidgetHostTest {
                         if (condition(texts)) return
                         SystemClock.sleep(100)
                     } while (SystemClock.uptimeMillis() < end)
-                    error("Timed out with widget rows $texts")
+                    capture("widget-timeout")
+                    val flags = runBlocking { repo.getById(task.id)?.subtasks?.map { it.isDone } }
+                    var checks = emptyList<String>()
+                    scenario.onActivity {
+                        checks = view.descendants.filterIsInstance<android.widget.CompoundButton>().map { button ->
+                            "${button.text}=${button.isChecked} enabled=${button.isEnabled} clickable=${button.isClickable}"
+                        }.toList()
+                    }
+                    error("Timed out with widget rows $texts, stored=$flags and controls=$checks")
                 }
                 val glance = glances.getGlanceIdBy(id)
                 fun configure(showDone: Boolean, theme: WidgetTheme = WidgetTheme.DARK) = runBlocking {
@@ -97,6 +105,7 @@ class TaskWidgetHostTest {
                 waitForRows { "Keys" in it && "Map" in it && "0/2" in it }
                 capture("widget-dark")
                 onView(withText("Keys")).perform(click())
+                capture("widget-tap")
                 // Don't request another refresh or perform any action before the host updates.
                 waitForRows { "Keys" !in it && "Map" in it && "1/2" in it }
                 capture("widget-first-check")
