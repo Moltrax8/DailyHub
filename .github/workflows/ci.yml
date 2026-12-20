@@ -5,16 +5,40 @@ on:
 permissions:
   contents: read
 jobs:
-  verify:
+  fetch:
+    # Draft release assets require publisher access. This job only performs
+    # an authenticated GET. No checkout, repository code or emulator here.
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
     steps:
-      - name: Verify both signed APKs
+      - name: Read the signed candidate from the unpublished draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api -H "Accept: application/octet-stream" repos/Moltrax8/DailyHub/releases/assets/910467894 > new.apk
+          gh api --method GET -H "Accept: application/octet-stream" repos/Moltrax8/DailyHub/releases/assets/910467894 > new.apk
+          echo "250caf10f51a7756b8d70e8dc8da5869e197e47dc11b2153de8d191dae6a9b32  new.apk" | sha256sum --check --strict
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: new.apk
+          name: candidate
+          retention-days: 1
+          if-no-files-found: error
+  verify:
+    needs: fetch
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate
+      - name: Check published and candidate APK identity
+        run: |
+          set -euo pipefail
           echo "250caf10f51a7756b8d70e8dc8da5869e197e47dc11b2153de8d191dae6a9b32  new.apk" | sha256sum --check --strict
           curl --proto '=https' -fsSL --retry 3 -o old.apk 'https://github.com/Moltrax8/DailyHub/releases/download/v1.4.0/DailyHub-v1.4.0.apk'
           echo "6479a9774c63e503af4d77e4efe90a0e379238bc30dd6e9316d0bee4b4dbb7ec  old.apk" | sha256sum --check --strict
