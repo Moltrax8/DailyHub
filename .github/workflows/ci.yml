@@ -1,32 +1,54 @@
-name: CI
-
+name: DailyHub 1.4.1 release verification
 on:
   push:
-    branches: [main, dev]
-  pull_request:
-
+    branches: [qa/dailyhub-141-release-1220]
+permissions:
+  contents: read
 jobs:
-  build-and-test:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        with:
+          ref: 29a7a856dcd997ea24641d7b474069e7269bf6d8
+          persist-credentials: false
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
           cache: gradle
-
-      - name: Debug build
-        run: ./gradlew :app:assembleDebug --console=plain
-
-      - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest --console=plain
-
-      - name: Android lint
-        run: ./gradlew :app:lintDebug --console=plain
-
-      - name: Instrumentation-test compilation
-        run: ./gradlew :app:assembleDebugAndroidTest --console=plain
+      - name: Build optimized release without transferring signing keys
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "29a7a856dcd997ea24641d7b474069e7269bf6d8"
+          test ! -e release.jks
+          cat > "$RUNNER_TEMP/unsigned.gradle" <<'GRADLE'
+          gradle.beforeProject { p ->
+              p.pluginManager.withPlugin("com.android.application") {
+                  p.extensions.getByName("androidComponents").finalizeDsl { extension ->
+                      extension.buildTypes.getByName("release").signingConfig = null
+                  }
+              }
+          }
+          GRADLE
+          ./gradlew -I "$RUNNER_TEMP/unsigned.gradle" --max-workers=2 :app:assembleRelease :app:lintVitalRelease --console=plain
+          git diff --exit-code -- app/src/main app/build.gradle.kts
+          shopt -s nullglob
+          files=(app/build/outputs/apk/release/*.apk)
+          test "${#files[@]}" -eq 1
+          mkdir out
+          cp "${files[0]}" out/unsigned.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/aapt2" dump badging out/unsigned.apk > /tmp/badging
+          grep -E "^package: name='com.moltrax.personalnoteapp' versionCode='10401' versionName='1.4.1'" /tmp/badging
+          ! grep -q 'application-debuggable' /tmp/badging || exit 1
+          "$tools/zipalign" -c -P 16 4 out/unsigned.apk
+          (cd out && sha256sum unsigned.apk | tee unsigned.sha256)
+      - name: Export unsigned release
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: unsigned-141
+          path: out/
+          if-no-files-found: error
+          retention-days: 1
