@@ -1,5 +1,6 @@
 package com.moltrax.personalnoteapp.ui.theme
 
+import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -9,11 +10,14 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 
 private val LightScheme = lightColorScheme(
     primary = AppColors.AccentStrong,
@@ -134,6 +138,23 @@ fun AppTheme(
         else -> systemDark
     }
     val scheme = if (dark) DarkScheme else LightScheme
+    // The user can choose a different theme from Android's current setting.
+    // Use the host view because LocalContext can be a localized wrapper.
+    val view = LocalView.current
+    val window = (view.context as? Activity)?.window
+    if (!view.isInEditMode && window != null) {
+        DisposableEffect(window, view, dark) {
+            val controller = WindowCompat.getInsetsController(window, view)
+            val oldStatus = controller.isAppearanceLightStatusBars
+            val oldNavigation = controller.isAppearanceLightNavigationBars
+            controller.isAppearanceLightStatusBars = !dark
+            controller.isAppearanceLightNavigationBars = !dark
+            onDispose {
+                controller.isAppearanceLightStatusBars = oldStatus
+                controller.isAppearanceLightNavigationBars = oldNavigation
+            }
+        }
+    }
     val extra = if (dark) {
         DhExtraColors(
             success = Color(0xFF7BD39A),
