@@ -80,7 +80,15 @@ jobs:
                   try:
                       sh("rm","-f","/sdcard/current.xml")
                       sh("uiautomator","dump","/sdcard/current.xml")
-                      return [x.attrib for x in ET.fromstring(sh("cat","/sdcard/current.xml")).iter("node")]
+                      ns=[x.attrib for x in ET.fromstring(sh("cat","/sdcard/current.xml")).iter("node")]
+                      if any(n.get("package")=="android" and label(n) in ("pixel launcher isn't responding","system ui isn't responding","launcher3 isn't responding") for n in ns):
+                          choice=next((n for n in ns if n.get("package")=="android" and label(n)=="wait"),None)
+                          if choice:
+                              mark("waiting on emulator launcher during boot")
+                              tap(choice)
+                              time.sleep(2)
+                              continue
+                      return ns
                   except Exception:time.sleep(.5)
               return []
           def label(n):
@@ -121,6 +129,8 @@ jobs:
                   if "VALIDATED" in sh("dumpsys","connectivity"):break
                   time.sleep(2)
               mark("emulator network validated="+str("VALIDATED" in sh("dumpsys","connectivity")))
+              time.sleep(5)
+              tree()
               start()
               choices=("Download update","Güncellemeyi indir")
               auto=True
@@ -194,9 +204,9 @@ jobs:
       - name: Update directly inside the public 1.4.0 app
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
-          api-level: 35
+          api-level: 33
           arch: x86_64
-          target: google_apis
+          target: default
           profile: pixel_5
           ram-size: 3072M
           cores: 2
