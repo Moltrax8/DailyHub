@@ -34,4 +34,5 @@
     <string name="widget_subtasks_remaining">%1$d açık</string>
     <string name="widget_subtasks_complete">Hepsi tamamlandı</string>
     <string name="widget_open_task">Görevi aç</string>
+    <string name="widget_open_task_named">“%1$s” görevini aç</string>
 </resources>

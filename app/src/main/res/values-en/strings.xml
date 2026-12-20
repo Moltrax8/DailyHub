@@ -83,6 +83,7 @@
     <string name="task_subtasks">Subtasks</string>
     <string name="task_remove_subtask">Remove subtask “%1$s”</string>
     <string name="task_edit_subtask">Rename subtask</string>
+    <string name="task_checklist_progress">%1$d of %2$d subtasks completed</string>
     <string name="task_new_subtask">New subtask</string>
     <string name="task_show_completed_subtasks">Show completed (%1$d)</string>
     <string name="task_hide_completed_subtasks">Hide completed (%1$d)</string>

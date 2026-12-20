@@ -146,6 +146,48 @@ class TaskDetailAddFieldsTest {
         compose.onNodeWithContentDescription("Only row").assertDoesNotExist()
     }
 
+    @Test fun rapidChangesKeepRowsWithTheSameTitleIndependent() {
+        compose.runOnIdle {
+            vm.addSubtask("Read")
+            vm.addSubtask("Read")
+            vm.addSubtask("Pack")
+        }
+        val ids = compose.runOnIdle { vm.state.value.subtasks.map { it.id } }
+        compose.runOnIdle {
+            vm.toggleSubtask(ids[0])
+            vm.toggleSubtask(ids[2])
+        }
+        compose.waitForIdle()
+        compose.onAllNodesWithContentDescription("Read").assertCountEquals(1)
+        compose.onNodeWithContentDescription("Pack").assertDoesNotExist()
+        compose.onNodeWithContentDescription(local.getString(R.string.task_checklist_progress, 2, 3))
+            .assertExists()
+        compose.onNodeWithContentDescription("Read").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithContentDescription("Read").assertCountEquals(0)
+        compose.runOnIdle {
+            assertEquals(ids, vm.state.value.subtasks.map { it.id })
+            assertTrue(vm.state.value.subtasks.all { it.isDone })
+        }
+    }
+
+    @Test fun removalConfirmsTheNamedRowAndCancelKeepsIt() {
+        compose.runOnIdle {
+            vm.addSubtask("Call Alex")
+            vm.addSubtask("Call Robin")
+        }
+        val remove = local.getString(R.string.task_remove_subtask, "Call Alex")
+        compose.onNodeWithContentDescription(remove).performScrollTo().performClick()
+        compose.onNodeWithText(local.getString(R.string.task_subtask_delete_confirm, "Call Alex"))
+            .assertIsDisplayed()
+        compose.onNodeWithText(local.getString(R.string.action_cancel)).performClick()
+        compose.onNodeWithContentDescription("Call Alex").assertExists()
+        compose.onNodeWithContentDescription(remove).performScrollTo().performClick()
+        compose.onNodeWithText(local.getString(R.string.action_delete)).performClick()
+        compose.onNodeWithContentDescription("Call Alex").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Call Robin").assertExists()
+    }
+
     @Test fun cancelingTimePickerDoesNotSaveTheProvisionalDay() {
         compose.onNodeWithText(local.getString(R.string.task_deadline)).performScrollTo().performClick()
         compose.onNodeWithText(local.getString(R.string.action_ok)).performClick()
