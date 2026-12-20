@@ -116,6 +116,9 @@ class TaskWidgetHostTest {
                 waitForRows { "Keys" !in it && "Map" !in it && "2/2" in it }
                 configure(true)
                 waitForRows { "Keys" in it && "Map" in it && "2/2" in it }
+                // The host can still be laying out a newly materialized list.
+                instrumentation.waitForIdleSync()
+                capture("widget-show-completed")
                 onView(withText("Keys")).perform(click())
                 waitForRows { "Keys" in it && "Map" in it && "1/2" in it }
                 configure(true, WidgetTheme.LIGHT)
