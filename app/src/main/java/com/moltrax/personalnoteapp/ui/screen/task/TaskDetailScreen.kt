@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
@@ -518,20 +520,17 @@ private fun SubtaskSection(
                 animationSpec = tween(DhMotion.enter, easing = DhMotion.ease),
                 label = "Checklist progress",
             )
+            val progressLabel = stringResource(R.string.task_checklist_progress, done, subtasks.size)
             Row(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
                     "$done/${subtasks.size}",
+                    modifier = Modifier.padding(end = 8.dp).semantics { contentDescription = progressLabel },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.weight(1f),
-                    color = MaterialTheme.colorScheme.primary,
                 )
                 if (done > 0) {
                     TextButton(
@@ -540,7 +539,7 @@ private fun SubtaskSection(
                             showDone = !showDone
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp),
-                        modifier = Modifier.widthIn(max = 200.dp),
+                        modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp),
                     ) {
                         Text(
                             stringResource(
@@ -553,6 +552,11 @@ private fun SubtaskSection(
                     }
                 }
             }
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
         subtasks.forEach { sub ->
             key(sub.id) {

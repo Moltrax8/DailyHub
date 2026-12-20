@@ -94,30 +94,33 @@ class TaskWidget : GlanceAppWidget() {
                 CompositionLocalProvider(LocalWidgetPalette provides if (dark) DarkPalette else LightPalette) {
                 val colors = LocalWidgetPalette.current
                 val narrow = LocalSize.current.width < 240.dp
+                val short = LocalSize.current.height < 160.dp
                 val allTasks by updates.collectAsState(initial = result.getOrDefault(emptyList()))
                 val legacyIds = state[SELECTED_TASK_IDS].orEmpty()
                 val visible = if (filter.taskId.isBlank() && legacyIds.isNotEmpty())
                     allTasks.filter { it.id in legacyIds && (filter.showDone || !it.isDone) }
                 else filter.select(allTasks)
                 val expanded = state[EXPANDED_TASK_IDS].orEmpty()
-                Column(GlanceModifier.fillMaxSize().background(ColorProvider(colors.bg)).cornerRadius(24.dp).padding(if (filter.compact) 8.dp else 12.dp)) {
+                Column(GlanceModifier.fillMaxSize().background(ColorProvider(colors.bg)).cornerRadius(24.dp)
+                    .padding(horizontal = if (filter.compact || narrow) 8.dp else 12.dp,
+                        vertical = if (short) 2.dp else if (filter.compact) 8.dp else 12.dp)) {
                     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(filter.title.ifBlank { localized.getString(R.string.home_title) },
                             modifier = GlanceModifier.defaultWeight(), maxLines = 1,
                             style = TextStyle(color = ColorProvider(colors.text), fontSize = 16.sp, fontWeight = FontWeight.Bold))
-                        HeaderButton("⚙", localized.getString(R.string.widget_config_title), actionStartActivity(Intent(context, TaskWidgetConfigActivity::class.java).apply {
+                        WidgetButton(R.drawable.ic_widget_configure, localized.getString(R.string.widget_config_title), actionStartActivity(Intent(context, TaskWidgetConfigActivity::class.java).apply {
                             data = Uri.parse("personalnoteapp://configure/$widgetId")
                             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
                             flags = Intent.FLAG_ACTIVITY_NEW_TASK
                         }))
-                        if (!narrow) HeaderButton("↻", localized.getString(R.string.action_refresh), actionRunCallback<RefreshTaskWidgetAction>())
-                        HeaderButton("＋", localized.getString(R.string.home_new_task), actionStartActivity(Intent(context, MainActivity::class.java).apply {
+                        if (!narrow) WidgetButton(R.drawable.ic_widget_refresh, localized.getString(R.string.action_refresh), actionRunCallback<RefreshTaskWidgetAction>())
+                        WidgetButton(R.drawable.ic_widget_add, localized.getString(R.string.home_new_task), actionStartActivity(Intent(context, MainActivity::class.java).apply {
                             data = Uri.parse("personalnoteapp://new_task")
                             putExtra(MainActivity.EXTRA_WIDGET_ACTION, MainActivity.ACTION_NEW_TASK)
                             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                        }))
+                        }), primary = true)
                     }
-                    Spacer(GlanceModifier.height(8.dp))
+                    if (!short) Spacer(GlanceModifier.height(8.dp))
                     LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight()) {
                         if (result.isFailure) item {
                             Box(GlanceModifier.clickable(actionRunCallback<RefreshTaskWidgetAction>())) {
@@ -134,7 +137,8 @@ class TaskWidget : GlanceAppWidget() {
                                     if (task.doneSubtaskCount == task.subtaskCount)
                                         localized.getString(R.string.widget_subtasks_complete)
                                     else localized.getString(R.string.widget_subtasks_remaining, task.subtaskCount - task.doneSubtaskCount),
-                                    localized.getString(R.string.widget_open_task),
+                                    if (narrow) localized.getString(R.string.widget_open_task)
+                                    else localized.getString(R.string.widget_open_task_named, task.title),
                                     actionStartActivity(Intent(context, MainActivity::class.java).apply {
                                         data = Uri.parse("personalnoteapp://reminder_tap/${Uri.encode(task.id)}")
                                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -147,6 +151,7 @@ class TaskWidget : GlanceAppWidget() {
                                         .background(ColorProvider(colors.card)).cornerRadius(8.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         CheckBox(checked = sub.isDone, text = sub.title,
+                                            modifier = GlanceModifier.fillMaxWidth().padding(vertical = 8.dp),
                                             maxLines = if (filter.compact) 1 else 3,
                                             style = TextStyle(color = ColorProvider(if (sub.isDone) colors.secondary else colors.text), fontSize = 13.sp,
                                                 textDecoration = if (sub.isDone) TextDecoration.LineThrough else TextDecoration.None),
@@ -165,7 +170,7 @@ class TaskWidget : GlanceAppWidget() {
                             Text(localized.getString(R.string.undo), modifier = GlanceModifier.padding(8.dp)
                                 .clickable(actionRunCallback<UndoTaskAction>()),
                                 style = TextStyle(color = ColorProvider(colors.accent), fontSize = 13.sp))
-                            HeaderButton("×", localized.getString(R.string.action_dismiss), actionRunCallback<DismissUndoAction>())
+                            WidgetButton(R.drawable.ic_widget_close, localized.getString(R.string.action_dismiss), actionRunCallback<DismissUndoAction>())
                         }
                     }
                 }
@@ -177,9 +182,12 @@ class TaskWidget : GlanceAppWidget() {
     @Composable
     private fun TaskRow(task: Task, expanded: Boolean, filter: WidgetFilter, remaining: String, openLabel: String, open: androidx.glance.action.Action) {
         val colors = LocalWidgetPalette.current
+        val narrow = LocalSize.current.width < 240.dp
         Column(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp).cornerRadius(14.dp).background(ColorProvider(colors.card))) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                CheckBox(checked = task.isDone, onCheckedChange = actionRunCallback<CompleteTaskAction>(
+                CheckBox(checked = task.isDone,
+                    modifier = GlanceModifier.size(48.dp).semantics { contentDescription = task.title },
+                    onCheckedChange = actionRunCallback<CompleteTaskAction>(
                     actionParametersOf(CompleteTaskAction.taskIdKey to task.id)))
                 val toggle = actionRunCallback<ToggleTaskExpansionAction>(actionParametersOf(
                     ToggleTaskExpansionAction.taskIdKey to task.id))
@@ -192,25 +200,48 @@ class TaskWidget : GlanceAppWidget() {
                             Text("${task.doneSubtaskCount}/${task.subtaskCount}", modifier = GlanceModifier
                                 .cornerRadius(8.dp).background(ColorProvider(colors.chip)).padding(horizontal = 8.dp, vertical = 4.dp),
                                 style = TextStyle(color = ColorProvider(colors.accent), fontSize = 12.sp))
-                            Text("  $remaining  ${if (expanded) "▴" else "▾"}", maxLines = 1,
+                            if (!narrow) Text(remaining, maxLines = 1,
+                                modifier = GlanceModifier.defaultWeight().padding(start = 6.dp),
                                 style = TextStyle(color = ColorProvider(colors.secondary), fontSize = 12.sp))
+                            Image(
+                                provider = ImageProvider(if (expanded) R.drawable.ic_widget_collapse else R.drawable.ic_widget_expand),
+                                contentDescription = if (narrow) remaining else null,
+                                modifier = GlanceModifier.size(18.dp),
+                                colorFilter = ColorFilter.tint(ColorProvider(colors.secondary)),
+                            )
                         }
                     }
                     if (filter.showNotes && !task.notes.isNullOrBlank()) Text(task.notes, maxLines = if (filter.compact) 1 else 3,
                         style = TextStyle(color = ColorProvider(colors.secondary), fontSize = 12.sp))
                 }
+                if (expanded && !narrow) WidgetButton(R.drawable.ic_widget_open, openLabel, open)
             }
-            if (expanded) Text(openLabel, modifier = GlanceModifier.padding(start = 48.dp, bottom = 10.dp)
-                .clickable(open), style = TextStyle(color = ColorProvider(colors.accent), fontSize = 12.sp))
+            if (expanded && narrow) {
+                Box(GlanceModifier.fillMaxWidth().height(48.dp).clickable(open), contentAlignment = Alignment.Center) {
+                    Text(openLabel,
+                        style = TextStyle(color = ColorProvider(colors.accent), fontSize = 13.sp))
+                }
+            }
         }
     }
 
     @Composable
-    private fun HeaderButton(label: String, description: String, action: androidx.glance.action.Action) {
+    private fun WidgetButton(
+        @androidx.annotation.DrawableRes icon: Int,
+        description: String,
+        action: androidx.glance.action.Action,
+        primary: Boolean = false,
+    ) {
         val colors = LocalWidgetPalette.current
-        Box(GlanceModifier.padding(start = 4.dp).size(40.dp).cornerRadius(10.dp)
-            .background(ColorProvider(colors.chip)).clickable(action).semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
-            Text(label, style = TextStyle(color = ColorProvider(colors.accent), fontSize = 18.sp))
+        Box(GlanceModifier.size(48.dp).cornerRadius(14.dp).clickable(action)
+            .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+            Image(
+                provider = ImageProvider(icon),
+                contentDescription = null,
+                modifier = if (primary) GlanceModifier.size(40.dp).cornerRadius(12.dp)
+                    .background(ColorProvider(colors.accent)).padding(8.dp) else GlanceModifier.size(22.dp),
+                colorFilter = ColorFilter.tint(ColorProvider(if (primary) colors.bg else colors.secondary)),
+            )
         }
     }
 

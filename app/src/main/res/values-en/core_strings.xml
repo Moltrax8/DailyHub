@@ -34,4 +34,5 @@
     <string name="widget_subtasks_remaining">%1$d left</string>
     <string name="widget_subtasks_complete">All done</string>
     <string name="widget_open_task">Open task</string>
+    <string name="widget_open_task_named">Open “%1$s”</string>
 </resources>

@@ -83,6 +83,7 @@
     <string name="task_subtasks">Alt görevler</string>
     <string name="task_remove_subtask">“%1$s” alt görevini sil</string>
     <string name="task_edit_subtask">Alt görevi yeniden adlandır</string>
+    <string name="task_checklist_progress">%2$d alt görevin %1$d tanesi tamamlandı</string>
     <string name="task_new_subtask">Yeni alt görev</string>
     <string name="task_show_completed_subtasks">Tamamlananları göster (%1$d)</string>
     <string name="task_hide_completed_subtasks">Tamamlananları gizle (%1$d)</string>
